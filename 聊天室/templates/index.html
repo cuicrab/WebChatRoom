@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>局域网聊天室</title>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("lan-chat-theme");
+          document.documentElement.setAttribute("data-theme", t === "dark" ? "dark" : "fresh");
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "fresh");
+        }
+      })();
+    </script>
+    <link rel="stylesheet" href="/static/css/style.css" />
+  </head>
+  <body>
+    <div id="screen-auth" class="screen-auth">
+      <div class="auth-card">
+        <h1 class="auth-title">局域网聊天室</h1>
+        <p class="auth-desc">使用 QID 与密码登录（类似 QQ）</p>
+        <div class="auth-theme-row" role="group" aria-label="界面主题">
+          <div class="theme-switch">
+            <button type="button" class="theme-segment is-active" data-theme-pick="fresh">清新</button>
+            <button type="button" class="theme-segment" data-theme-pick="dark">黑夜</button>
+          </div>
+        </div>
+
+        <div class="auth-tabs">
+          <button type="button" class="auth-tab is-active" id="tab-login">登录</button>
+          <button type="button" class="auth-tab" id="tab-register">注册</button>
+        </div>
+
+        <form id="form-login" class="auth-form">
+          <label>QID</label>
+          <input id="login-qid" type="text" autocomplete="username" maxlength="16" required />
+          <label>密码</label>
+          <input id="login-password" type="password" autocomplete="current-password" required />
+          <button type="submit" class="auth-submit">登录</button>
+          <p class="auth-error" id="login-error" hidden></p>
+        </form>
+
+        <form id="form-register" class="auth-form hidden">
+          <label>QID（4–16 位字母或数字）</label>
+          <input id="reg-qid" type="text" maxlength="16" autocomplete="off" required />
+          <label>密码（至少 6 位）</label>
+          <input id="reg-password" type="password" autocomplete="new-password" required />
+          <label>昵称（全局唯一，可随时修改）</label>
+          <input id="reg-display" type="text" maxlength="20" required />
+          <button type="submit" class="auth-submit">注册并登录</button>
+          <p class="auth-error" id="reg-error" hidden></p>
+        </form>
+      </div>
+    </div>
+
+    <div id="screen-app" class="app hidden">
+      <aside class="nav" id="nav">
+        <div class="nav-brand">
+          <div class="nav-brand-row">
+            <div>
+              <h1 class="nav-title">局域网聊天室</h1>
+              <p class="nav-sub">公共频道 · 好友 · 群聊</p>
+            </div>
+            <div class="theme-switch" role="group" aria-label="界面主题">
+              <button type="button" class="theme-segment is-active" data-theme-pick="fresh">清新</button>
+              <button type="button" class="theme-segment" data-theme-pick="dark">黑夜</button>
+            </div>
+          </div>
+        </div>
+
+        <section class="profile-card" id="profile-card">
+          <div class="profile-row">
+            <div class="profile-avatar-wrap" id="me-avatar-wrap">
+              <img id="me-avatar-img" class="me-avatar-img hidden" alt="" />
+              <span id="me-avatar-letter" class="me-avatar-letter">?</span>
+            </div>
+            <div class="profile-meta">
+              <div class="profile-qid">QID <span id="me-qid">—</span></div>
+              <input id="me-display-name" class="me-display-input" maxlength="20" placeholder="昵称" />
+            </div>
+          </div>
+          <div class="profile-actions">
+            <label class="btn-file">
+              换头像
+              <input type="file" id="avatar-input" accept="image/*" hidden />
+            </label>
+            <button type="button" class="btn-secondary" id="save-profile-btn">保存资料</button>
+            <button type="button" class="btn-secondary" id="logout-btn">退出登录</button>
+          </div>
+          <p class="profile-hint" id="profile-hint"></p>
+        </section>
+
+        <div class="nav-status" id="status">未连接</div>
+
+        <nav class="nav-sections">
+          <section class="nav-block">
+            <h2 class="nav-heading">频道</h2>
+            <button type="button" class="nav-item is-active" id="nav-public" data-view="public" disabled>
+              <span class="nav-item-label">公共频道</span>
+              <span class="nav-item-hint" id="nav-public-hint">—</span>
+            </button>
+          </section>
+
+          <section class="nav-block">
+            <h2 class="nav-heading">好友</h2>
+            <div class="nav-inline">
+              <input
+                id="friend-input"
+                type="text"
+                maxlength="32"
+                placeholder="昵称或 QID"
+                disabled
+              />
+              <button type="button" id="add-friend-btn" disabled>添加</button>
+            </div>
+            <ul class="nav-list" id="friend-list"></ul>
+          </section>
+
+          <section class="nav-block">
+            <h2 class="nav-heading">群聊</h2>
+            <div class="nav-inline">
+              <input id="group-name-input" type="text" maxlength="40" placeholder="新群名称" disabled />
+              <button type="button" id="create-group-btn" disabled>创建</button>
+            </div>
+            <ul class="nav-list" id="group-list"></ul>
+          </section>
+        </nav>
+      </aside>
+
+      <main class="main">
+        <header class="main-header">
+          <div class="main-header-row">
+            <div>
+              <h2 class="main-title" id="chat-title">公共频道</h2>
+              <p class="main-desc" id="chat-desc">局域网内所有在线用户可见</p>
+            </div>
+            <button type="button" class="btn-leave" id="leave-group-btn" hidden>退出群聊</button>
+          </div>
+          <div class="group-invite" id="group-invite-panel" hidden>
+            <span class="group-invite-label">拉好友进群</span>
+            <select id="invite-friend-select"></select>
+            <button type="button" id="invite-btn">邀请</button>
+          </div>
+        </header>
+
+        <section class="messages" id="messages"></section>
+
+        <footer class="composer">
+          <div class="composer-row">
+            <label class="btn-attach" title="发送图片或文件（最大 2MB）">
+              +
+              <input type="file" id="attachment-input" disabled accept="image/*,.pdf,.txt,.md,.zip" />
+            </label>
+            <textarea id="message-input" placeholder="输入消息，Enter 发送；可附文字说明" rows="1" disabled></textarea>
+            <button type="button" id="send-btn" disabled>发送</button>
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <script src="/static/js/app.js"></script>
+  </body>
+</html>
