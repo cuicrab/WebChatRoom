@@ -83,11 +83,11 @@
 
 ![断线重连与离线待发](docs/screenshots/06-offline-pending.jpg)
 
-### 7. 黑夜主题
+### 7. 夜间主题
 
-内置「清新 / 黑夜」两套主题，可随时切换并记住偏好。
+内置「日间 / 夜间」两套主题，可随时切换并记住偏好。
 
-![黑夜主题](docs/screenshots/07-dark-theme.jpg)
+![夜间主题](docs/screenshots/07-dark-theme.jpg)
 
 ---
 
@@ -122,7 +122,7 @@
 ### 界面
 
 - 单页应用，原生 JavaScript 实现，无构建步骤、无外部 CDN 依赖。
-- 「清新 / 黑夜」双主题，偏好保存在 `localStorage`。
+- 「日间 / 夜间」双主题，偏好保存在 `localStorage`。
 - 响应式布局，手机、平板、桌面浏览器均可使用。
 - 支持 **PWA**：Android Chrome / iOS Safari 可「添加到主屏幕」，像 App 一样从桌面图标打开；Service Worker 缓存页面外壳，断网时仍能打开界面。
 

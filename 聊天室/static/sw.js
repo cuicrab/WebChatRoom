@@ -1,5 +1,5 @@
 /* 局域网聊天室 Service Worker：缓存页面外壳，支持“添加到主屏幕”安装为应用 */
-const CACHE_NAME = "lan-chatroom-shell-v1";
+const CACHE_NAME = "lan-chatroom-shell-v2";
 const SHELL = [
   "/",
   "/static/css/style.css",

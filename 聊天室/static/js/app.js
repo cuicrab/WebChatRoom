@@ -39,6 +39,12 @@ const leaveGroupBtn = document.getElementById("leave-group-btn");
 const attachmentInput = document.getElementById("attachment-input");
 const navPublicHint = document.getElementById("nav-public-hint");
 const mobileBackBtn = document.getElementById("mobile-back-btn");
+const meQidLabel = document.getElementById("me-qid-label");
+const profileModal = document.getElementById("profile-modal");
+const profileModalClose = document.getElementById("profile-modal-close");
+const profileBtn = document.getElementById("profile-btn");
+const profileBtnMobile = document.getElementById("profile-btn-mobile");
+const railJoinBtn = document.getElementById("rail-join-btn");
 const guestForm = document.getElementById("form-guest");
 const guestDisplayInput = document.getElementById("guest-display");
 const guestError = document.getElementById("guest-error");
@@ -75,9 +81,16 @@ function initThemeControls() {
   applyTheme(attr === "dark" ? "dark" : "fresh");
   document.body.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-theme-pick]");
-    if (!btn) return;
-    const pick = btn.getAttribute("data-theme-pick");
-    if (pick === "fresh" || pick === "dark") applyTheme(pick);
+    if (btn) {
+      const pick = btn.getAttribute("data-theme-pick");
+      if (pick === "fresh" || pick === "dark") applyTheme(pick);
+      return;
+    }
+    const toggle = e.target.closest("[data-theme-toggle]");
+    if (toggle) {
+      const cur = document.documentElement.getAttribute("data-theme");
+      applyTheme(cur === "dark" ? "fresh" : "dark");
+    }
   });
 }
 
@@ -183,6 +196,7 @@ function setMobileChatOpen(open) {
 
 function renderProfile() {
   if (!me) return;
+  if (meQidLabel) meQidLabel.textContent = me.is_guest ? "身份" : "QID";
   meQid.textContent = me.is_guest ? "临时身份" : me.qid;
   meDisplayName.value = me.display_name;
   pendingAvatar = null;
@@ -629,7 +643,22 @@ function updateFriendListDOM() {
     openDm.className = "nav-list-main";
     openDm.setAttribute("data-dm-peer", String(f.id));
     openDm.setAttribute("data-online", f.online ? "1" : "0");
-    openDm.textContent = f.name;
+
+    const av = document.createElement("span");
+    av.className = `row-avatar avatar-v${bubbleVariantForUser(f.name)}`;
+    av.textContent = avatarText(f.name);
+    const info = document.createElement("span");
+    info.className = "row-info";
+    const nm = document.createElement("span");
+    nm.className = "row-name";
+    nm.textContent = f.name;
+    const sub = document.createElement("span");
+    sub.className = "row-sub";
+    sub.textContent = f.online ? "在线" : "离线";
+    info.appendChild(nm);
+    info.appendChild(sub);
+    openDm.appendChild(av);
+    openDm.appendChild(info);
     openDm.disabled = !joined;
     openDm.addEventListener("click", () => {
       if (!joined) return;
@@ -666,8 +695,24 @@ function updateGroupListDOM() {
     openG.type = "button";
     openG.className = "nav-list-main";
     openG.setAttribute("data-group-id", String(g.id));
+
+    const av = document.createElement("span");
+    av.className = "row-avatar row-avatar-group";
+    av.setAttribute("aria-hidden", "true");
+    av.textContent = "群";
+    const info = document.createElement("span");
+    info.className = "row-info";
+    const nm = document.createElement("span");
+    nm.className = "row-name";
+    nm.textContent = g.name;
+    const sub = document.createElement("span");
+    sub.className = "row-sub";
     const mc = Array.isArray(g.members) ? g.members.length : 0;
-    openG.textContent = `${g.name} (${mc}人)`;
+    sub.textContent = `${mc} 人`;
+    info.appendChild(nm);
+    info.appendChild(sub);
+    openG.appendChild(av);
+    openG.appendChild(info);
     openG.disabled = !joined;
     openG.addEventListener("click", () => {
       if (!joined) return;
@@ -735,6 +780,7 @@ function scheduleReconnect() {
 
 function reconnectNow() {
   if (!me || intentionalClose) return;
+  if (socket && socket.readyState === WebSocket.OPEN) return;
   clearReconnectTimers();
   reconnectAttempts = 0;
   replacedByOther = false;
@@ -1273,17 +1319,38 @@ async function openJoinModal() {
   });
 }
 
+function openProfileModal() {
+  if (!me || !profileModal) return;
+  renderProfile();
+  profileModal.classList.remove("hidden");
+}
+
+function closeProfileModal() {
+  if (profileModal) profileModal.classList.add("hidden");
+}
+
 if (authJoinBtn) authJoinBtn.addEventListener("click", openJoinModal);
 if (appJoinBtn) appJoinBtn.addEventListener("click", openJoinModal);
+if (railJoinBtn) railJoinBtn.addEventListener("click", openJoinModal);
 if (joinModalClose) joinModalClose.addEventListener("click", closeJoinModal);
 if (joinModal) {
   joinModal.addEventListener("click", (e) => {
     if (e.target === joinModal) closeJoinModal();
   });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !joinModal.classList.contains("hidden")) closeJoinModal();
+}
+if (profileModal) {
+  if (profileBtn) profileBtn.addEventListener("click", openProfileModal);
+  if (profileBtnMobile) profileBtnMobile.addEventListener("click", openProfileModal);
+  if (profileModalClose) profileModalClose.addEventListener("click", closeProfileModal);
+  profileModal.addEventListener("click", (e) => {
+    if (e.target === profileModal) closeProfileModal();
   });
 }
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (joinModal && !joinModal.classList.contains("hidden")) closeJoinModal();
+  if (profileModal && !profileModal.classList.contains("hidden")) closeProfileModal();
+});
 
 async function boot() {
   try {

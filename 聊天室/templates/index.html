@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>局域网聊天室</title>
-    <meta name="theme-color" content="#3b82f6" />
+    <meta name="theme-color" content="#17614e" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -25,27 +25,41 @@
     <link rel="stylesheet" href="/static/css/style.css" />
   </head>
   <body>
+    <!-- ——— 登录 / 注册 ——— -->
     <div id="screen-auth" class="screen-auth">
       <div class="auth-card">
-        <h1 class="auth-title">局域网聊天室</h1>
-        <p class="auth-desc">使用 QID 与密码登录（类似 QQ）</p>
+        <div class="auth-brand">
+          <div class="brand-tile" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="5.5" cy="18.5" r="1.7" fill="currentColor" stroke="none" />
+              <path d="M5.5 13.6a4.9 4.9 0 0 1 4.9 4.9" />
+              <path d="M5.5 8.7a9.8 9.8 0 0 1 9.8 9.8" />
+              <path d="M5.5 3.8a14.7 14.7 0 0 1 14.7 14.7" />
+            </svg>
+          </div>
+          <h1 class="auth-title">局域网聊天室</h1>
+          <p class="auth-desc">连上同一个 Wi‑Fi，就能和身边的人说话</p>
+        </div>
+
         <div class="auth-theme-row" role="group" aria-label="界面主题">
           <div class="theme-switch">
-            <button type="button" class="theme-segment is-active" data-theme-pick="fresh">清新</button>
-            <button type="button" class="theme-segment" data-theme-pick="dark">黑夜</button>
+            <button type="button" class="theme-segment is-active" data-theme-pick="fresh">日间</button>
+            <button type="button" class="theme-segment" data-theme-pick="dark">夜间</button>
           </div>
         </div>
 
-        <form id="form-guest" class="auth-form auth-form-guest">
-          <label>临时昵称（留空自动生成）</label>
-          <input
-            id="guest-display"
-            type="text"
-            maxlength="20"
-            autocomplete="off"
-            placeholder="不用注册，填个称呼就能聊"
-          />
-          <button type="submit" class="auth-submit">免注册，直接进入</button>
+        <form id="form-guest" class="auth-form guest-entry">
+          <label for="guest-display">免注册，直接进入</label>
+          <div class="guest-row">
+            <input
+              id="guest-display"
+              type="text"
+              maxlength="20"
+              autocomplete="off"
+              placeholder="填个昵称，留空自动生成"
+            />
+            <button type="submit" class="auth-submit guest-submit">进入</button>
+          </div>
           <p class="auth-error" id="guest-error" hidden></p>
         </form>
 
@@ -76,70 +90,127 @@
           <p class="auth-error" id="reg-error" hidden></p>
         </form>
 
-        <button type="button" class="auth-qr-btn" id="auth-join-btn">扫码加入 · 把这页分享给身边的人</button>
+        <button type="button" class="auth-qr-btn" id="auth-join-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2" />
+            <rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2" />
+            <rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2" />
+            <path d="M14 14h2.6v2.6H14zM17.9 17.9H20.5V20.5H17.9zM14 19.6h1.6M19.4 14h1.1" />
+          </svg>
+          扫码加入 · 把这页分享给身边的人
+        </button>
       </div>
     </div>
 
+    <!-- ——— 聊天室主界面 ——— -->
     <div id="screen-app" class="app hidden">
+      <!-- 桌面端左侧轨道 -->
+      <aside class="rail" aria-label="快捷操作">
+        <div class="rail-brand" title="局域网聊天室" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="5.5" cy="18.5" r="1.7" fill="currentColor" stroke="none" />
+            <path d="M5.5 13.6a4.9 4.9 0 0 1 4.9 4.9" />
+            <path d="M5.5 8.7a9.8 9.8 0 0 1 9.8 9.8" />
+            <path d="M5.5 3.8a14.7 14.7 0 0 1 14.7 14.7" />
+          </svg>
+        </div>
+        <div class="rail-spacer"></div>
+        <button type="button" class="rail-btn" id="rail-join-btn" aria-label="扫码加入" title="扫码加入">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2" />
+            <rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2" />
+            <rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2" />
+            <path d="M14 14h2.6v2.6H14zM17.9 17.9H20.5V20.5H17.9zM14 19.6h1.6M19.4 14h1.1" />
+          </svg>
+        </button>
+        <button type="button" class="rail-btn theme-toggle" data-theme-toggle aria-label="切换日间 / 夜间主题" title="切换主题">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" />
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z" />
+          </svg>
+        </button>
+        <button type="button" class="rail-btn" id="profile-btn" aria-label="我的资料" title="我的资料">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="8.2" r="3.6" />
+            <path d="M4.8 19.6c1.2-3.2 4-4.8 7.2-4.8s6 1.6 7.2 4.8" />
+          </svg>
+        </button>
+      </aside>
+
+      <!-- 会话列表页（手机端整屏显示） -->
       <aside class="nav" id="nav">
-        <div class="nav-brand">
-          <div class="nav-brand-row">
-            <div>
-              <h1 class="nav-title">局域网聊天室</h1>
-              <p class="nav-sub">公共频道 · 好友 · 群聊</p>
-            </div>
-            <div class="theme-switch" role="group" aria-label="界面主题">
-              <button type="button" class="theme-segment is-active" data-theme-pick="fresh">清新</button>
-              <button type="button" class="theme-segment" data-theme-pick="dark">黑夜</button>
-            </div>
+        <header class="nav-header">
+          <div class="nav-header-text">
+            <h1 class="nav-title">聊天室</h1>
+            <p class="nav-sub" id="nav-sub">局域网 · 就在身边</p>
           </div>
+          <div class="nav-header-actions">
+            <button type="button" class="icon-btn theme-toggle" data-theme-toggle aria-label="切换日间 / 夜间主题" title="切换主题">
+              <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" />
+              </svg>
+              <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z" />
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" id="profile-btn-mobile" aria-label="我的资料" title="我的资料">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8.2" r="3.6" />
+                <path d="M4.8 19.6c1.2-3.2 4-4.8 7.2-4.8s6 1.6 7.2 4.8" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="nav-status-wrap">
+          <div class="nav-status" id="status">未连接</div>
+          <button type="button" class="btn-reconnect hidden" id="reconnect-btn">重新连接</button>
         </div>
 
-        <section class="profile-card" id="profile-card">
-          <div class="profile-row">
-            <div class="profile-avatar-wrap" id="me-avatar-wrap">
-              <img id="me-avatar-img" class="me-avatar-img hidden" alt="" />
-              <span id="me-avatar-letter" class="me-avatar-letter">?</span>
-            </div>
-            <div class="profile-meta">
-              <div class="profile-qid">QID <span id="me-qid">—</span></div>
-              <input id="me-display-name" class="me-display-input" maxlength="20" placeholder="昵称" />
-            </div>
-          </div>
-          <div class="profile-actions">
-            <label class="btn-file">
-              换头像
-              <input type="file" id="avatar-input" accept="image/*" hidden />
-            </label>
-            <button type="button" class="btn-secondary" id="save-profile-btn">保存资料</button>
-            <button type="button" class="btn-secondary" id="logout-btn">退出登录</button>
-          </div>
-          <p class="profile-hint" id="profile-hint"></p>
-        </section>
+        <button type="button" class="invite-card" id="app-join-btn">
+          <span class="invite-card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2" />
+              <rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2" />
+              <rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2" />
+              <path d="M14 14h2.6v2.6H14zM17.9 17.9H20.5V20.5H17.9zM14 19.6h1.6M19.4 14h1.1" />
+            </svg>
+          </span>
+          <span class="invite-card-text">
+            <strong>邀请身边的人</strong>
+            <small>扫码或输入地址即可加入</small>
+          </span>
+          <span class="invite-card-arrow" aria-hidden="true">›</span>
+        </button>
 
-        <div class="nav-status" id="status">未连接</div>
-        <button type="button" class="btn-reconnect hidden" id="reconnect-btn">重新连接</button>
-        <button type="button" class="nav-qr-btn" id="app-join-btn">扫码加入 · 邀请身边的人</button>
-
-        <nav class="nav-sections">
+        <nav class="nav-sections" aria-label="会话列表">
           <section class="nav-block">
             <h2 class="nav-heading">频道</h2>
             <button type="button" class="nav-item is-active" id="nav-public" data-view="public" disabled>
-              <span class="nav-item-label">公共频道</span>
-              <span class="nav-item-hint" id="nav-public-hint">—</span>
+              <span class="nav-item-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <circle cx="6" cy="17.5" r="1.6" fill="currentColor" stroke="none" />
+                  <path d="M6 12.8a4.7 4.7 0 0 1 4.7 4.7" />
+                  <path d="M6 8a9.5 9.5 0 0 1 9.5 9.5" />
+                  <path d="M6 3.3a14.2 14.2 0 0 1 14.2 14.2" />
+                </svg>
+              </span>
+              <span class="nav-item-text">
+                <span class="nav-item-label">公共频道</span>
+                <span class="nav-item-hint" id="nav-public-hint">—</span>
+              </span>
+              <span class="nav-item-arrow" aria-hidden="true">›</span>
             </button>
           </section>
 
           <section class="nav-block">
             <h2 class="nav-heading">好友</h2>
             <div class="nav-inline">
-              <input
-                id="friend-input"
-                type="text"
-                maxlength="32"
-                placeholder="昵称或 QID"
-                disabled
-              />
+              <input id="friend-input" type="text" maxlength="32" placeholder="昵称或 QID" disabled />
               <button type="button" id="add-friend-btn" disabled>添加</button>
             </div>
             <ul class="nav-list" id="friend-list"></ul>
@@ -156,12 +227,18 @@
         </nav>
       </aside>
 
+      <!-- 聊天页（手机端整屏显示） -->
       <main class="main">
         <header class="main-header">
           <div class="main-header-row">
             <div class="main-header-left">
-              <button type="button" class="btn-mobile-back" id="mobile-back-btn" aria-label="返回列表">‹ 返回</button>
-              <div>
+              <button type="button" class="btn-mobile-back" id="mobile-back-btn" aria-label="返回列表">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14.5 6.5 9 12l5.5 5.5" />
+                </svg>
+                返回
+              </button>
+              <div class="main-header-text">
                 <h2 class="main-title" id="chat-title">公共频道</h2>
                 <p class="main-desc" id="chat-desc">局域网内所有在线用户可见</p>
               </div>
@@ -180,16 +257,19 @@
         <footer class="composer">
           <div class="composer-row">
             <label class="btn-attach" title="发送图片或文件（最大 2MB）">
-              +
-              <input type="file" id="attachment-input" disabled accept="image/*,.pdf,.txt,.md,.zip" />
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              <input type="file" id="attachment-input" hidden disabled accept="image/*,.pdf,.txt,.md,.zip" />
             </label>
-            <textarea id="message-input" placeholder="输入消息，Enter 发送；可附文字说明" rows="1" disabled></textarea>
+            <textarea id="message-input" placeholder="输入消息，Enter 发送" rows="1" disabled></textarea>
             <button type="button" id="send-btn" disabled>发送</button>
           </div>
         </footer>
       </main>
     </div>
 
+    <!-- ——— 扫码加入弹窗 ——— -->
     <div id="join-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="join-modal-title">
       <div class="modal-card">
         <div class="modal-head">
@@ -200,6 +280,33 @@
         <div class="join-qr" id="join-qr"></div>
         <div class="join-urls" id="join-urls"></div>
         <p class="join-hint" id="join-hint"></p>
+      </div>
+    </div>
+
+    <!-- ——— 我的资料弹窗 ——— -->
+    <div id="profile-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+      <div class="modal-card profile-card" id="profile-card">
+        <div class="modal-head">
+          <h2 class="modal-title" id="profile-modal-title">我的资料</h2>
+          <button type="button" class="modal-close" id="profile-modal-close">完成</button>
+        </div>
+        <div class="profile-row">
+          <label class="profile-avatar-wrap" id="me-avatar-wrap" title="点击更换头像">
+            <img id="me-avatar-img" class="me-avatar-img hidden" alt="" />
+            <span id="me-avatar-letter" class="me-avatar-letter">?</span>
+            <input type="file" id="avatar-input" accept="image/*" hidden />
+          </label>
+          <div class="profile-meta">
+            <div class="profile-qid"><span id="me-qid-label">QID</span> <span id="me-qid">—</span></div>
+            <input id="me-display-name" class="me-display-input" maxlength="20" placeholder="昵称" />
+          </div>
+        </div>
+        <p class="profile-tip">点击头像可更换，图片建议 200KB 以内</p>
+        <p class="profile-hint" id="profile-hint"></p>
+        <div class="profile-actions">
+          <button type="button" class="btn-secondary" id="save-profile-btn">保存资料</button>
+          <button type="button" class="btn-secondary btn-danger-ghost" id="logout-btn">退出登录</button>
+        </div>
       </div>
     </div>
 

@@ -85,7 +85,7 @@ When the connection drops, the composer stays usable; messages go into a local p
 
 ### 7. Dark Theme
 
-Two built‑in themes — "清新" (fresh) and "黑夜" (dark) — can be switched at any time and the choice is remembered.
+Two built‑in themes — "日间" (day) and "夜间" (night) — can be switched at any time and the choice is remembered.
 
 ![Dark theme](docs/screenshots/07-dark-theme.jpg)
 
@@ -122,7 +122,7 @@ Two built‑in themes — "清新" (fresh) and "黑夜" (dark) — can be switch
 ### Interface
 
 - Single‑page app in vanilla JavaScript — no build step, no external CDN.
-- Two themes ("清新" fresh / "黑夜" dark), preference stored in `localStorage`.
+- Two themes ("日间" day / "夜间" night), preference stored in `localStorage`.
 - Responsive layout for phones, tablets, and desktop browsers.
 - **PWA support**: Android Chrome and iOS Safari can "Add to Home Screen" and open it like an app from a home‑screen icon; a Service Worker caches the page shell so the UI still opens when offline.
 
