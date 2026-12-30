@@ -1222,3 +1222,245 @@ html[data-theme="dark"] .profile-avatar-wrap {
   font-size: 14px;
   font-weight: 700;
 }
+
+/* ——— 免注册入口 / 扫码加入 / 重连 ——— */
+.auth-form-guest {
+  margin-top: 16px;
+  padding: 4px 16px 18px;
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-inset);
+}
+
+.auth-form-guest label {
+  margin-top: 14px;
+}
+
+.auth-form-guest .auth-submit {
+  margin-top: 14px;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 14px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.auth-qr-btn {
+  width: 100%;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--accent-deep);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.auth-qr-btn:hover {
+  background: var(--surface-hover);
+}
+
+html[data-theme="dark"] .auth-qr-btn {
+  color: var(--accent);
+}
+
+.nav-qr-btn {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-input);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-3d-sm);
+  transition: background 0.15s;
+}
+
+.nav-qr-btn:hover {
+  background: var(--surface-hover);
+}
+
+.btn-reconnect {
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(165deg, var(--accent) 0%, var(--accent-deep) 100%);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-3d-sm);
+  transition: filter 0.15s;
+}
+
+.btn-reconnect:hover {
+  filter: brightness(1.06);
+}
+
+.msg-status {
+  margin-top: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.msg-status-pending {
+  color: var(--text-muted);
+}
+
+.msg-status-failed {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.msg-row-pending .msg {
+  opacity: 0.72;
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(3px);
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 380px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow), var(--shadow-3d-sm);
+  padding: 20px;
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.modal-close {
+  padding: 8px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-input);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.modal-close:hover {
+  background: var(--surface-hover);
+}
+
+.modal-desc {
+  margin: 10px 0 14px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.join-qr {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: #fff;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-inset);
+}
+
+.join-qr svg {
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  display: block;
+}
+
+.join-urls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.join-url-item {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-input);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  word-break: break-all;
+  text-align: left;
+}
+
+.join-url-item:hover {
+  background: var(--surface-hover);
+}
+
+.join-url-item.is-active {
+  border-color: var(--accent);
+  color: var(--accent-deep);
+  background: var(--surface-active);
+  box-shadow: var(--shadow-3d-sm);
+}
+
+html[data-theme="dark"] .join-url-item.is-active {
+  color: var(--accent);
+}
+
+.join-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.join-hint:empty {
+  display: none;
+}

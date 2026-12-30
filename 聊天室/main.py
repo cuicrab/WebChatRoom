@@ -1,9 +1,16 @@
 from __future__ import annotations
 
+import asyncio
 import base64
+import io
 import json
 import os
 import re
+import socket
+import sys
+import time
+from collections import OrderedDict
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -99,7 +106,160 @@ def parse_stored_body_for_client(body: str) -> Tuple[str, Optional[Dict[str, str
     display = caption if caption else name
     return display, {"mime": mime, "name": name, "data": data}
 
-app = FastAPI(title="LAN Chat Room")
+MDNS_HOSTNAME = "chat.local."
+MDNS_SERVICE_NAME = "局域网聊天室"
+_mdns_zc: Any = None
+_mdns_info: Any = None
+_mdns_url: Optional[str] = None
+_qr_cache: Dict[str, str] = {}
+
+
+def _lan_ipv4_addresses() -> List[str]:
+    ips: List[str] = []
+    try:
+        import ifaddr
+
+        for adapter in ifaddr.get_adapters():
+            for ip in adapter.ips:
+                if isinstance(ip.ip, str) and not ip.ip.startswith("127."):
+                    ips.append(ip.ip)
+    except Exception:
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                ip = info[4][0]
+                if not ip.startswith("127."):
+                    ips.append(ip)
+        except Exception:
+            pass
+
+    def rank(ip: str) -> int:
+        if ip.startswith("192.168."):
+            return 0
+        if ip.startswith("10."):
+            return 1
+        if re.match(r"^172\.(1[6-9]|2\d|3[01])\.", ip):
+            return 2
+        if ip.startswith("169.254."):
+            return 4
+        return 3
+
+    return sorted(set(ips), key=lambda x: (rank(x), x))
+
+
+def _guess_port() -> int:
+    env_port = os.environ.get("PORT", "").strip()
+    if env_port.isdigit():
+        return int(env_port)
+    argv = sys.argv
+    for i, arg in enumerate(argv):
+        if arg == "--port" and i + 1 < len(argv) and argv[i + 1].isdigit():
+            return int(argv[i + 1])
+        if arg.startswith("--port=") and arg.split("=", 1)[1].isdigit():
+            return int(arg.split("=", 1)[1])
+    return 8000
+
+
+def _build_qr_svg(url: str) -> Optional[str]:
+    cached = _qr_cache.get(url)
+    if cached is not None:
+        return cached
+    try:
+        import qrcode
+        import qrcode.image.svg
+    except ImportError:
+        return None
+    try:
+        img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, box_size=12, border=2)
+        raw = img.to_string()
+        svg = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
+    except Exception:
+        return None
+    if len(_qr_cache) < 32:
+        _qr_cache[url] = svg
+    return svg
+
+
+def _start_mdns(port: int, ips: List[str]) -> Optional[str]:
+    global _mdns_zc, _mdns_info
+    if not ips:
+        return None
+    try:
+        from zeroconf import ServiceInfo, Zeroconf
+    except ImportError:
+        return None
+    zc: Any = None
+    try:
+        host = socket.gethostname().split(".")[0] or "lan"
+        info = ServiceInfo(
+            "_http._tcp.local.",
+            f"{MDNS_SERVICE_NAME} ({host} {port})._http._tcp.local.",
+            addresses=[socket.inet_aton(ips[0])],
+            port=port,
+            properties={"path": "/"},
+            server=MDNS_HOSTNAME,
+        )
+        zc = Zeroconf()
+        zc.register_service(info, allow_name_change=True)
+        _mdns_zc, _mdns_info = zc, info
+        return f"http://chat.local:{port}"
+    except Exception:
+        if zc is not None:
+            try:
+                zc.close()
+            except Exception:
+                pass
+        return None
+
+
+def _stop_mdns() -> None:
+    global _mdns_zc, _mdns_info
+    if _mdns_zc is not None:
+        try:
+            if _mdns_info is not None:
+                _mdns_zc.unregister_service(_mdns_info)
+            _mdns_zc.close()
+        except Exception:
+            pass
+    _mdns_zc, _mdns_info = None, None
+
+
+def _print_startup_banner(port: int, urls: List[str]) -> None:
+    lines = ["", "=" * 56, "局域网聊天室已启动，身边的人连同一 Wi-Fi 后访问："]
+    for u in urls:
+        lines.append(f"  {u}")
+    lines.append(f"  本机访问：http://127.0.0.1:{port}")
+    lines.append("  网页内也有「扫码加入」二维码，可直接让手机扫码打开")
+    lines.append("=" * 56)
+    print("\n".join(lines))
+    primary = urls[0] if urls else f"http://127.0.0.1:{port}"
+    try:
+        import qrcode
+
+        qr = qrcode.QRCode(border=1)
+        qr.add_data(primary)
+        qr.make(fit=True)
+        qr.print_ascii(invert=True)
+    except Exception:
+        pass
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    global _mdns_url
+    port = _guess_port()
+    ips = _lan_ipv4_addresses()
+    _mdns_url = await asyncio.to_thread(_start_mdns, port, ips)
+    urls = [f"http://{ip}:{port}" for ip in ips]
+    if _mdns_url:
+        urls.append(_mdns_url)
+    _print_startup_banner(port, urls)
+    try:
+        yield
+    finally:
+        await asyncio.to_thread(_stop_mdns)
+
+
+app = FastAPI(title="LAN Chat Room", lifespan=lifespan)
 
 db.init_db()
 
@@ -148,6 +308,13 @@ def uids_from_stored_system_body(body: Optional[str]) -> Set[int]:
     return out
 
 
+def _user_label(p: Dict[str, Any]) -> str:
+    q, n = p.get("qid", ""), p.get("display_name", "")
+    if p.get("is_guest") or not q:
+        return str(n)
+    return f"[{q}] {n}"
+
+
 def format_system_message_body(
     body: str,
     profs: Dict[int, Dict[str, Any]],
@@ -166,20 +333,15 @@ def format_system_message_body(
     if k == "pub_join":
         uid = int(o["uid"])
         p = profs.get(uid, {})
-        q, n = p.get("qid", ""), p.get("display_name", "")
-        return f"[{q}] {n} 加入了聊天室"
+        return f"{_user_label(p)} 加入了聊天室"
     if k == "pub_leave":
         uid = int(o["uid"])
         p = profs.get(uid, {})
-        q, n = p.get("qid", ""), p.get("display_name", "")
-        return f"[{q}] {n} 离开了聊天室"
+        return f"{_user_label(p)} 离开了聊天室"
     if k == "grp_inv":
         a, b = int(o["inviter"]), int(o["invitee"])
         pa, pb = profs.get(a, {}), profs.get(b, {})
-        return (
-            f"[{pa.get('qid', '')}] {pa.get('display_name', '')} 邀请 "
-            f"[{pb.get('qid', '')}] {pb.get('display_name', '')} 加入了群聊"
-        )
+        return f"{_user_label(pa)} 邀请 {_user_label(pb)} 加入了群聊"
     return body
 
 
@@ -194,6 +356,63 @@ def user_payload(u: Dict[str, Any]) -> Dict[str, Any]:
         "qid": u["qid"],
         "display_name": u["display_name"],
         "avatar": u["avatar"],
+        "is_guest": bool(u.get("is_guest", 0)),
+    }
+
+
+def _session_response(user: Dict[str, Any]) -> JSONResponse:
+    token = db.create_session(int(user["id"]), days=SESSION_DAYS)
+    resp = JSONResponse({"ok": True, "user": user_payload(user)})
+    resp.set_cookie(
+        SESSION_COOKIE,
+        token,
+        httponly=True,
+        max_age=SESSION_DAYS * 86400,
+        samesite="lax",
+    )
+    return resp
+
+
+@app.post("/api/guest")
+async def api_guest(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    display_name = str(body.get("display_name", "") or "").strip()
+    uid, msg = db.create_guest_user(display_name)
+    if uid is None:
+        raise HTTPException(status_code=400, detail=msg)
+    u = db.get_user_by_id(uid)
+    if not u:
+        raise HTTPException(status_code=500, detail="创建临时身份失败")
+    return _session_response(u)
+
+
+@app.get("/api/join-info")
+async def api_join_info(request: Request):
+    port = request.url.port or _guess_port()
+    ips = _lan_ipv4_addresses()
+    urls = [f"http://{ip}:{port}" for ip in ips]
+    if not urls:
+        base = str(request.base_url).rstrip("/")
+        urls = [base]
+    mdns_url = _mdns_url
+    all_urls = urls + ([mdns_url] if mdns_url else [])
+    qr: Dict[str, str] = {}
+    qr_available = False
+    for u in all_urls:
+        svg = _build_qr_svg(u)
+        if svg:
+            qr[u] = svg
+            qr_available = True
+    return {
+        "urls": urls,
+        "mdns_url": mdns_url,
+        "qr": qr,
+        "qr_available": qr_available,
     }
 
 
@@ -264,9 +483,42 @@ async def api_me(request: Request):
 
 
 class ChatManager:
+    CID_CACHE_TTL = 600.0
+    CID_CACHE_MAX = 2000
+
     def __init__(self) -> None:
         self._ws_to_uid: Dict[WebSocket, int] = {}
         self._uid_to_ws: Dict[int, WebSocket] = {}
+        self._cid_cache: "OrderedDict[Tuple[int, str], Tuple[float, dict]]" = OrderedDict()
+
+    def _prune_cid_cache(self) -> None:
+        cutoff = time.time() - self.CID_CACHE_TTL
+        while self._cid_cache:
+            key, (ts, _payload) = next(iter(self._cid_cache.items()))
+            if ts >= cutoff:
+                break
+            self._cid_cache.popitem(last=False)
+
+    def cached_cid_payload(self, uid: int, cid: str) -> Optional[dict]:
+        if not cid:
+            return None
+        self._prune_cid_cache()
+        ent = self._cid_cache.get((uid, cid))
+        return ent[1] if ent else None
+
+    def remember_cid_payload(self, uid: int, cid: str, payload: Optional[dict]) -> None:
+        if not cid or not payload:
+            return
+        self._prune_cid_cache()
+        self._cid_cache[(uid, cid)] = (time.time(), payload)
+        while len(self._cid_cache) > self.CID_CACHE_MAX:
+            self._cid_cache.popitem(last=False)
+
+    async def _chat_error(self, uid: int, cid: str, code: str, message: str) -> None:
+        err: Dict[str, Any] = {"type": "error", "code": code, "message": message}
+        if cid:
+            err["cid"] = cid
+        await self.send_json_user(uid, err)
 
     def _now(self) -> str:
         return datetime.now().strftime("%H:%M:%S")
@@ -304,6 +556,7 @@ class ChatManager:
                     "display_name": p["display_name"],
                     "qid": p["qid"],
                     "avatar": p["avatar"],
+                    "is_guest": bool(p.get("is_guest")),
                 }
             )
         return out
@@ -391,6 +644,7 @@ class ChatManager:
                     "qid": p["qid"],
                     "online": fid in online,
                     "avatar": p["avatar"],
+                    "is_guest": bool(p.get("is_guest")),
                 }
             )
         await self.send_json_user(
@@ -451,6 +705,7 @@ class ChatManager:
             "sender": p.get("display_name", ""),
             "sender_qid": p.get("qid", ""),
             "sender_avatar": p.get("avatar"),
+            "sender_is_guest": bool(p.get("is_guest")),
             "message": display,
             "time": format_time(row["created_at"]),
         }
@@ -481,6 +736,7 @@ class ChatManager:
             "sender_qid": sp.get("qid", ""),
             "recipient_qid": rp.get("qid", ""),
             "sender_avatar": sp.get("avatar"),
+            "sender_is_guest": bool(sp.get("is_guest")),
             "message": display,
             "time": format_time(row["created_at"]),
         }
@@ -509,6 +765,7 @@ class ChatManager:
             "sender": sp.get("display_name", ""),
             "sender_qid": sp.get("qid", ""),
             "sender_avatar": sp.get("avatar"),
+            "sender_is_guest": bool(sp.get("is_guest")),
             "message": display,
             "time": format_time(row["created_at"]),
         }
@@ -517,20 +774,18 @@ class ChatManager:
         return out_g
 
     async def handle_chat_public(
-        self, uid: int, message: str, attachment: Optional[Dict[str, Any]] = None
-    ) -> None:
+        self, uid: int, message: str, attachment: Optional[Dict[str, Any]] = None, cid: str = ""
+    ) -> Optional[dict]:
         cap = (message or "").strip()[:MAX_MSG_LEN]
         if attachment:
             err, body = validate_and_build_file_body(cap, attachment)
             if err:
-                await self.send_json_user(
-                    uid, {"type": "error", "code": "bad_attachment", "message": err}
-                )
-                return
+                await self._chat_error(uid, cid, "bad_attachment", err)
+                return None
         else:
             body = cap.strip()
             if not body:
-                return
+                return None
         db.insert_message("public", uid, body, msg_kind="text")
         profs = db.get_profiles([uid])
         p = profs.get(uid, {})
@@ -542,43 +797,40 @@ class ChatManager:
             "sender": p.get("display_name", ""),
             "sender_qid": p.get("qid", ""),
             "sender_avatar": p.get("avatar"),
+            "sender_is_guest": bool(p.get("is_guest")),
             "message": display,
             "time": self._now(),
         }
         if att:
             payload["attachment"] = att
+        if cid:
+            payload["cid"] = cid
         await self.broadcast_json_all(payload)
+        return payload
 
     async def handle_chat_dm(
-        self, uid: int, peer_name: str, message: str, attachment: Optional[Dict[str, Any]] = None
-    ) -> None:
+        self, uid: int, peer_name: str, message: str, attachment: Optional[Dict[str, Any]] = None, cid: str = ""
+    ) -> Optional[dict]:
         cap = (message or "").strip()[:MAX_MSG_LEN]
         if attachment:
             err, body = validate_and_build_file_body(cap, attachment)
             if err:
-                await self.send_json_user(
-                    uid, {"type": "error", "code": "bad_attachment", "message": err}
-                )
-                return
+                await self._chat_error(uid, cid, "bad_attachment", err)
+                return None
         else:
             body = cap.strip()
             if not body:
-                return
+                return None
         peer_id = db.resolve_friend_identifier(peer_name)
         if peer_id is None:
-            await self.send_json_user(
-                uid,
-                {"type": "error", "code": "user_not_found", "message": "找不到该用户（可输入对方昵称或 QID）"},
-            )
-            return
+            await self._chat_error(uid, cid, "user_not_found", "找不到该用户（可输入对方昵称或 QID）")
+            return None
         if peer_id == uid:
-            return
+            await self._chat_error(uid, cid, "self_dm", "不能给自己发私聊消息")
+            return None
         if peer_id not in db.list_friend_ids(uid):
-            await self.send_json_user(
-                uid,
-                {"type": "error", "code": "not_friends", "message": "只能与好友私聊，请先添加对方为好友"},
-            )
-            return
+            await self._chat_error(uid, cid, "not_friends", "只能与好友私聊，请先添加对方为好友")
+            return None
         lo, hi = db.pair_key(uid, peer_id)
         db.insert_message("dm", uid, body, dm_low=lo, dm_high=hi, msg_kind="text")
         profs = db.get_profiles([uid, peer_id])
@@ -595,40 +847,38 @@ class ChatManager:
             "sender_qid": su.get("qid", ""),
             "recipient_qid": ru.get("qid", ""),
             "sender_avatar": su.get("avatar"),
+            "sender_is_guest": bool(su.get("is_guest")),
             "message": display,
             "time": self._now(),
         }
         if att:
             payload_dm["attachment"] = att
+        if cid:
+            payload_dm["cid"] = cid
         await self.send_json_user(uid, payload_dm)
         await self.send_json_user(peer_id, payload_dm)
+        return payload_dm
 
     async def handle_chat_group(
-        self, uid: int, group_id: int, message: str, attachment: Optional[Dict[str, Any]] = None
-    ) -> None:
+        self, uid: int, group_id: int, message: str, attachment: Optional[Dict[str, Any]] = None, cid: str = ""
+    ) -> Optional[dict]:
         cap = (message or "").strip()[:MAX_MSG_LEN]
         if attachment:
             err, body = validate_and_build_file_body(cap, attachment)
             if err:
-                await self.send_json_user(
-                    uid, {"type": "error", "code": "bad_attachment", "message": err}
-                )
-                return
+                await self._chat_error(uid, cid, "bad_attachment", err)
+                return None
         else:
             body = cap.strip()
             if not body:
-                return
+                return None
         if not db.user_in_group(group_id, uid):
-            await self.send_json_user(
-                uid, {"type": "error", "code": "not_in_group", "message": "您不在该群中"}
-            )
-            return
+            await self._chat_error(uid, cid, "not_in_group", "您不在该群中")
+            return None
         gr = db.get_group_row(group_id)
         if not gr:
-            await self.send_json_user(
-                uid, {"type": "error", "code": "group_not_found", "message": "群不存在"}
-            )
-            return
+            await self._chat_error(uid, cid, "group_not_found", "群不存在")
+            return None
         gname = str(gr["name"])
         db.insert_message("group", uid, body, group_id=group_id, msg_kind="text")
         profs = db.get_profiles([uid])
@@ -643,14 +893,18 @@ class ChatManager:
             "sender": su.get("display_name", ""),
             "sender_qid": su.get("qid", ""),
             "sender_avatar": su.get("avatar"),
+            "sender_is_guest": bool(su.get("is_guest")),
             "message": display,
             "time": self._now(),
         }
         if att:
             payload_g["attachment"] = att
+        if cid:
+            payload_g["cid"] = cid
         mids = db.list_group_member_ids(group_id)
         for m in mids:
             await self.send_json_user(m, payload_g)
+        return payload_g
 
     async def add_friend(self, uid: int, target: str) -> None:
         fid = db.resolve_friend_identifier(target)
@@ -869,7 +1123,7 @@ async def api_me_patch(request: Request):
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse(request, "index.html")
 
 
 @app.websocket("/ws")
@@ -886,28 +1140,44 @@ async def websocket_endpoint(websocket: WebSocket):
         while True:
             data = await websocket.receive_json()
             typ = str(data.get("type", "")).strip()
+            cid = str(data.get("cid", "") or "").strip()[:64]
 
             if typ == "chat_public":
+                dup = manager.cached_cid_payload(user_id, cid)
+                if dup is not None:
+                    await manager.send_json_user(user_id, dup)
+                    continue
                 msg = str(data.get("message", ""))
                 raw_att = data.get("attachment")
                 att = raw_att if isinstance(raw_att, dict) else None
-                await manager.handle_chat_public(user_id, msg, att)
+                payload = await manager.handle_chat_public(user_id, msg, att, cid)
+                manager.remember_cid_payload(user_id, cid, payload)
                 continue
 
             if typ == "chat_dm":
+                dup = manager.cached_cid_payload(user_id, cid)
+                if dup is not None:
+                    await manager.send_json_user(user_id, dup)
+                    continue
                 to = str(data.get("to", "")).strip()[:NICKNAME_MAX]
                 msg = str(data.get("message", ""))
                 raw_att_dm = data.get("attachment")
                 att_dm = raw_att_dm if isinstance(raw_att_dm, dict) else None
-                await manager.handle_chat_dm(user_id, to, msg, att_dm)
+                payload = await manager.handle_chat_dm(user_id, to, msg, att_dm, cid)
+                manager.remember_cid_payload(user_id, cid, payload)
                 continue
 
             if typ == "chat_group":
+                dup = manager.cached_cid_payload(user_id, cid)
+                if dup is not None:
+                    await manager.send_json_user(user_id, dup)
+                    continue
                 gid = int(data.get("group_id", 0))
                 msg = str(data.get("message", ""))
                 raw_att_g = data.get("attachment")
                 att_g = raw_att_g if isinstance(raw_att_g, dict) else None
-                await manager.handle_chat_group(user_id, gid, msg, att_g)
+                payload = await manager.handle_chat_group(user_id, gid, msg, att_g, cid)
+                manager.remember_cid_payload(user_id, cid, payload)
                 continue
 
             if typ == "friend_add":

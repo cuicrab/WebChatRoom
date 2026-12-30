@@ -91,6 +91,9 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_msg_group ON messages(group_id, created_at);
             """
         )
+        cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "is_guest" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN is_guest INTEGER NOT NULL DEFAULT 0")
 
 
 @contextmanager
@@ -145,6 +148,43 @@ def register_user(qid: str, password: str, display_name: str) -> Tuple[bool, str
         return False, "注册失败：昵称或 QID 已存在"
 
 
+GUEST_NAME_PREFIX = "邻居-"
+
+
+def _generate_guest_qid() -> str:
+    return "g" + "".join(secrets.choice("0123456789") for _ in range(7))
+
+
+def create_guest_user(display_name: str = "") -> Tuple[Optional[int], str]:
+    """Create a passwordless temporary account. Empty display_name -> auto-generated name."""
+    name = display_name.strip()[:MAX_DISPLAY_NAME]
+    auto_name = not name
+    salt_hex = secrets.token_hex(16)
+    pw_hash = _hash_password(secrets.token_urlsafe(24), salt_hex)
+    now = _iso(_utc_now())
+    for _ in range(50):
+        candidate = f"{GUEST_NAME_PREFIX}{secrets.randbelow(10000):04d}" if auto_name else name
+        qid = _generate_guest_qid()
+        try:
+            with get_conn() as conn:
+                cur = conn.execute(
+                    """
+                    INSERT INTO users (qid, password_hash, password_salt, display_name, avatar, created_at, is_guest)
+                    VALUES (?,?,?,?,?,?,1)
+                    """,
+                    (qid, pw_hash, salt_hex, candidate, None, now),
+                )
+                return int(cur.lastrowid), "ok"
+        except sqlite3.IntegrityError as e:
+            msg = str(e).lower()
+            if "qid" in msg:
+                continue
+            if auto_name:
+                continue
+            return None, "该昵称已被使用，请换一个或留空自动生成"
+    return None, "生成临时昵称失败，请手动输入昵称"
+
+
 def verify_login(qid: str, password: str) -> Optional[int]:
     qid = qid.strip().lower()
     if not qid:
@@ -164,7 +204,7 @@ def verify_login(qid: str, password: str) -> Optional[int]:
 def get_user_by_id(uid: int) -> Optional[Dict[str, Any]]:
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT id, qid, display_name, avatar, created_at FROM users WHERE id = ?",
+            "SELECT id, qid, display_name, avatar, is_guest, created_at FROM users WHERE id = ?",
             (uid,),
         ).fetchone()
         if not row:
@@ -233,11 +273,16 @@ def get_profiles(ids: Iterable[int]) -> Dict[int, Dict[str, Any]]:
     placeholders = ",".join("?" * len(ids))
     with get_conn() as conn:
         rows = conn.execute(
-            f"SELECT id, qid, display_name, avatar FROM users WHERE id IN ({placeholders})",
+            f"SELECT id, qid, display_name, avatar, is_guest FROM users WHERE id IN ({placeholders})",
             ids,
         ).fetchall()
         return {
-            int(r["id"]): {"qid": r["qid"], "display_name": r["display_name"], "avatar": r["avatar"]}
+            int(r["id"]): {
+                "qid": r["qid"],
+                "display_name": r["display_name"],
+                "avatar": r["avatar"],
+                "is_guest": bool(r["is_guest"]),
+            }
             for r in rows
         }
 

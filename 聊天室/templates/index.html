@@ -28,6 +28,21 @@
           </div>
         </div>
 
+        <form id="form-guest" class="auth-form auth-form-guest">
+          <label>临时昵称（留空自动生成）</label>
+          <input
+            id="guest-display"
+            type="text"
+            maxlength="20"
+            autocomplete="off"
+            placeholder="不用注册，填个称呼就能聊"
+          />
+          <button type="submit" class="auth-submit">免注册，直接进入</button>
+          <p class="auth-error" id="guest-error" hidden></p>
+        </form>
+
+        <div class="auth-divider"><span>或使用 QID 账号</span></div>
+
         <div class="auth-tabs">
           <button type="button" class="auth-tab is-active" id="tab-login">登录</button>
           <button type="button" class="auth-tab" id="tab-register">注册</button>
@@ -52,6 +67,8 @@
           <button type="submit" class="auth-submit">注册并登录</button>
           <p class="auth-error" id="reg-error" hidden></p>
         </form>
+
+        <button type="button" class="auth-qr-btn" id="auth-join-btn">扫码加入 · 把这页分享给身边的人</button>
       </div>
     </div>
 
@@ -93,6 +110,8 @@
         </section>
 
         <div class="nav-status" id="status">未连接</div>
+        <button type="button" class="btn-reconnect hidden" id="reconnect-btn">重新连接</button>
+        <button type="button" class="nav-qr-btn" id="app-join-btn">扫码加入 · 邀请身边的人</button>
 
         <nav class="nav-sections">
           <section class="nav-block">
@@ -158,6 +177,19 @@
           </div>
         </footer>
       </main>
+    </div>
+
+    <div id="join-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="join-modal-title">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 class="modal-title" id="join-modal-title">扫码加入聊天室</h2>
+          <button type="button" class="modal-close" id="join-modal-close">关闭</button>
+        </div>
+        <p class="modal-desc">连上同一个 Wi‑Fi（或同一局域网），用手机扫描二维码即可打开；打不开时可手动输入下面的地址。</p>
+        <div class="join-qr" id="join-qr"></div>
+        <div class="join-urls" id="join-urls"></div>
+        <p class="join-hint" id="join-hint"></p>
+      </div>
     </div>
 
     <script src="/static/js/app.js"></script>

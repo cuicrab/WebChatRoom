@@ -38,10 +38,22 @@ const inviteBtn = document.getElementById("invite-btn");
 const leaveGroupBtn = document.getElementById("leave-group-btn");
 const attachmentInput = document.getElementById("attachment-input");
 const navPublicHint = document.getElementById("nav-public-hint");
+const guestForm = document.getElementById("form-guest");
+const guestDisplayInput = document.getElementById("guest-display");
+const guestError = document.getElementById("guest-error");
+const authJoinBtn = document.getElementById("auth-join-btn");
+const appJoinBtn = document.getElementById("app-join-btn");
+const joinModal = document.getElementById("join-modal");
+const joinModalClose = document.getElementById("join-modal-close");
+const joinQrEl = document.getElementById("join-qr");
+const joinUrlsEl = document.getElementById("join-urls");
+const joinHintEl = document.getElementById("join-hint");
+const reconnectBtn = document.getElementById("reconnect-btn");
 
 const MAX_SEND_FILE = 2 * 1024 * 1024;
 
 const THEME_STORAGE_KEY = "lan-chat-theme";
+const QUEUE_STORAGE_KEY = "lan-chat-pending-v1";
 
 function applyTheme(theme) {
   const t = theme === "dark" ? "dark" : "fresh";
@@ -70,7 +82,7 @@ function initThemeControls() {
 
 let socket = null;
 let joined = false;
-/** @type {{ id:number, qid:string, display_name:string, avatar:string|null }} */
+/** @type {{ id:number, qid:string, display_name:string, avatar:string|null, is_guest?:boolean }} */
 let me = null;
 let currentUserId = 0;
 let currentUser = "";
@@ -84,6 +96,51 @@ let pendingAvatar = null;
 let onlineCount = 0;
 /** @type {Set<number>} */
 let onlineUserIds = new Set();
+
+let reconnectTimer = null;
+let reconnectCountdown = null;
+let reconnectAttempts = 0;
+let intentionalClose = false;
+let replacedByOther = false;
+let firstConnect = true;
+/** cids sent on the current connection, awaiting server echo */
+let inflightCids = new Set();
+/** @type {Array<{cid:string,type:string,viewKey:string,payload:object,createdAt:number}>} */
+let pendingQueue = loadPendingQueue();
+
+function timeFromTs(ts) {
+  const d = new Date(ts || Date.now());
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function loadPendingQueue() {
+  try {
+    const raw = localStorage.getItem(QUEUE_STORAGE_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.filter((x) => x && x.cid && x.type) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePendingQueue() {
+  try {
+    localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(pendingQueue));
+  } catch {
+    /* 含大附件时可能超出本地存储配额：保留内存队列继续工作 */
+  }
+}
+
+function newCid() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function currentViewKey() {
+  if (view.kind === "dm") return `dm:${view.peerId}`;
+  if (view.kind === "group") return `group:${view.id}`;
+  return "public";
+}
 
 async function apiJson(url, options = {}) {
   const r = await fetch(url, {
@@ -120,9 +177,14 @@ function showApp() {
 
 function renderProfile() {
   if (!me) return;
-  meQid.textContent = me.qid;
+  meQid.textContent = me.is_guest ? "临时身份" : me.qid;
   meDisplayName.value = me.display_name;
   pendingAvatar = null;
+  if (me.is_guest) {
+    profileHint.textContent = "临时身份仅保存在本设备，改个昵称即可使用";
+  } else {
+    profileHint.textContent = "";
+  }
   if (me.avatar && String(me.avatar).startsWith("data:image")) {
     meAvatarImg.src = me.avatar;
     meAvatarImg.classList.remove("hidden");
@@ -154,9 +216,9 @@ function bubbleVariantFromMessage(data) {
   return bubbleVariantForUser(key);
 }
 
-/** 元信息：QID 为主，昵称为辅 */
+/** 元信息：QID 为主，昵称为辅；临时身份不显示随机 QID */
 function formatSenderMeta(data) {
-  const q = data.sender_qid || "";
+  const q = data.sender_is_guest ? "" : data.sender_qid || "";
   const name = data.sender || "";
   const t = data.time || "";
   if (q) return `[${q}] ${name} · ${t}`.trim();
@@ -306,6 +368,12 @@ function appendMessage(data) {
   item.appendChild(body);
   content.appendChild(meta);
   content.appendChild(item);
+  if (isSelf && data.cid) {
+    const status = document.createElement("div");
+    status.className = "msg-status";
+    status.textContent = "已送达";
+    content.appendChild(status);
+  }
 
   if (isSelf) {
     row.appendChild(content);
@@ -331,6 +399,120 @@ function renderHistory(messages) {
       appendMessage(m);
     }
   });
+  renderPendingForCurrentView();
+}
+
+function pendingPreview(item) {
+  const p = item.payload || {};
+  if (p.attachment) {
+    return p.message ? String(p.message) : `[附件] ${p.attachment.name || "文件"}`;
+  }
+  return String(p.message || "");
+}
+
+function buildSelfBubbleRow(data) {
+  const row = document.createElement("div");
+  row.className = "msg-row msg-row-self";
+  const avatar = document.createElement("div");
+  avatar.className = "avatar avatar-self";
+  const avSrc = data.sender_avatar || (me && me.avatar);
+  fillAvatarBox(avatar, data.sender || (me && me.display_name) || "", avSrc);
+  const content = document.createElement("div");
+  content.className = "msg-content";
+  const meta = document.createElement("div");
+  meta.className = "meta meta-self";
+  meta.textContent = formatSenderMeta(data);
+  const item = document.createElement("div");
+  item.className = "msg msg-self";
+  const body = document.createElement("div");
+  body.className = "msg-body";
+  content.appendChild(meta);
+  content.appendChild(item);
+  item.appendChild(body);
+  row.appendChild(content);
+  row.appendChild(avatar);
+  return { row, content, body };
+}
+
+function appendPendingMessage(item) {
+  if (!me) return;
+  const { row, content, body } = buildSelfBubbleRow({
+    sender: me.display_name,
+    sender_qid: me.qid,
+    sender_avatar: me.avatar,
+    sender_is_guest: me.is_guest,
+    time: timeFromTs(item.createdAt),
+  });
+  row.classList.add("msg-row-pending");
+  row.setAttribute("data-cid", item.cid);
+  body.textContent = pendingPreview(item);
+  const status = document.createElement("div");
+  status.className = "msg-status msg-status-pending";
+  status.textContent = "发送中…";
+  content.appendChild(status);
+  messagesEl.appendChild(row);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function appendFailedMessage(item, reason) {
+  if (!me) return;
+  const { row, content, body } = buildSelfBubbleRow({
+    sender: me.display_name,
+    sender_qid: me.qid,
+    sender_avatar: me.avatar,
+    sender_is_guest: me.is_guest,
+    time: timeFromTs(item.createdAt),
+  });
+  body.textContent = pendingPreview(item);
+  const status = document.createElement("div");
+  status.className = "msg-status msg-status-failed";
+  status.textContent = `发送失败：${reason || "未知原因"}`;
+  content.appendChild(status);
+  messagesEl.appendChild(row);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function renderPendingForCurrentView() {
+  const key = currentViewKey();
+  pendingQueue
+    .filter((item) => item.viewKey === key)
+    .forEach((item) => appendPendingMessage(item));
+}
+
+function enqueueOutgoing(type, payload) {
+  const item = {
+    cid: newCid(),
+    type,
+    viewKey: currentViewKey(),
+    payload,
+    createdAt: Date.now(),
+  };
+  pendingQueue.push(item);
+  savePendingQueue();
+  appendPendingMessage(item);
+  flushPendingQueue();
+  return item;
+}
+
+function flushPendingQueue() {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  pendingQueue.forEach((item) => {
+    if (inflightCids.has(item.cid)) return;
+    try {
+      socket.send(JSON.stringify({ type: item.type, ...item.payload, cid: item.cid }));
+      inflightCids.add(item.cid);
+    } catch {
+      /* 连接刚好断开：保留在队列中，重连后补发 */
+    }
+  });
+}
+
+function removePendingByCid(cid) {
+  inflightCids.delete(cid);
+  const before = pendingQueue.length;
+  pendingQueue = pendingQueue.filter((x) => x.cid !== cid);
+  if (pendingQueue.length !== before) savePendingQueue();
+  messagesEl.querySelectorAll(`[data-cid="${CSS.escape(cid)}"]`).forEach((el) => el.remove());
 }
 
 function syncDmPeerTitle() {
@@ -396,7 +578,9 @@ function updateInviteSelect() {
   opts.forEach((f) => {
     const o = document.createElement("option");
     o.value = f.qid || f.name;
-    o.textContent = `${f.name} (${f.qid})${f.online ? " 在线" : ""}`;
+    o.textContent = f.is_guest
+      ? `${f.name}${f.online ? " 在线" : ""}`
+      : `${f.name} (${f.qid})${f.online ? " 在线" : ""}`;
     inviteFriendSelect.appendChild(o);
   });
   inviteBtn.disabled = opts.length === 0 || !joined;
@@ -490,9 +674,10 @@ function updateGroupListDOM() {
 
 function setConnectedUI(connected) {
   joined = connected;
-  messageInput.disabled = !connected;
-  sendBtn.disabled = !connected;
-  if (attachmentInput) attachmentInput.disabled = !connected;
+  const canCompose = connected || (!!me && !replacedByOther && !intentionalClose);
+  messageInput.disabled = !canCompose;
+  sendBtn.disabled = !canCompose;
+  if (attachmentInput) attachmentInput.disabled = !canCompose;
   addFriendBtn.disabled = !connected;
   createGroupBtn.disabled = !connected;
   friendInput.disabled = !connected;
@@ -506,22 +691,76 @@ function setConnectedUI(connected) {
   });
 }
 
+function clearReconnectTimers() {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  if (reconnectCountdown) {
+    clearInterval(reconnectCountdown);
+    reconnectCountdown = null;
+  }
+}
+
+function showReconnectButton(show) {
+  if (reconnectBtn) reconnectBtn.classList.toggle("hidden", !show);
+}
+
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  const delay = Math.min(1000 * Math.pow(2, reconnectAttempts), 15000);
+  reconnectAttempts += 1;
+  let remain = Math.max(1, Math.ceil(delay / 1000));
+  statusEl.textContent = `连接已断开，${remain} 秒后自动重连…`;
+  showReconnectButton(true);
+  reconnectCountdown = setInterval(() => {
+    remain -= 1;
+    if (remain > 0) {
+      statusEl.textContent = `连接已断开，${remain} 秒后自动重连…`;
+    }
+  }, 1000);
+  reconnectTimer = setTimeout(() => {
+    clearReconnectTimers();
+    statusEl.textContent = "正在重连…";
+    connectWs();
+  }, delay);
+}
+
+function reconnectNow() {
+  if (!me || intentionalClose) return;
+  clearReconnectTimers();
+  reconnectAttempts = 0;
+  replacedByOther = false;
+  statusEl.textContent = "正在重连…";
+  connectWs();
+}
+
 function connectWs() {
-  if (socket && socket.readyState === WebSocket.OPEN) return;
+  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
+  intentionalClose = false;
   const protocol = window.location.protocol === "https:" ? "wss" : "ws";
   const wsUrl = `${protocol}://${window.location.host}/ws`;
   socket = new WebSocket(wsUrl);
 
   socket.onopen = () => {
+    clearReconnectTimers();
+    reconnectAttempts = 0;
+    replacedByOther = false;
+    inflightCids = new Set();
     currentUser = me.display_name;
     currentUserId = me.id;
     setConnectedUI(true);
+    showReconnectButton(false);
     statusEl.textContent = `已连接：${me.display_name} · 全站 ${onlineCount} 人在线`;
-    view = { kind: "public" };
+    if (firstConnect) {
+      firstConnect = false;
+      view = { kind: "public" };
+    }
     updateNavActive();
     updatePublicNavHint();
     updateHeader();
     requestHistoryForCurrent();
+    flushPendingQueue();
     messageInput.focus();
   };
 
@@ -530,10 +769,17 @@ function connectWs() {
 
     if (data.type === "error") {
       statusEl.textContent = data.message || "错误";
+      if (data.cid) {
+        inflightCids.delete(data.cid);
+        const item = pendingQueue.find((x) => x.cid === data.cid);
+        removePendingByCid(data.cid);
+        if (item && item.viewKey === currentViewKey()) {
+          appendFailedMessage(item, data.message || "发送失败");
+        }
+      }
       if (data.code === "session_replaced") {
-        joined = false;
+        replacedByOther = true;
         setConnectedUI(false);
-        alert(data.message || "连接已断开");
       }
       return;
     }
@@ -572,7 +818,7 @@ function connectWs() {
 
     if (data.type === "user_list") {
       applyUserListPayload(data);
-      if (me) {
+      if (me && joined) {
         statusEl.textContent = `已连接：${me.display_name} · 全站 ${onlineCount} 人在线`;
       }
       return;
@@ -611,6 +857,9 @@ function connectWs() {
       data.type === "chat_dm" ||
       data.type === "chat_group"
     ) {
+      if (data.cid && pendingQueue.some((x) => x.cid === data.cid)) {
+        removePendingByCid(data.cid);
+      }
       if (appliesToCurrentView(data)) {
         appendMessage(data);
       }
@@ -620,18 +869,48 @@ function connectWs() {
 
   socket.onclose = (ev) => {
     joined = false;
+    inflightCids = new Set();
     setConnectedUI(false);
+    updatePublicNavHint();
+    if (intentionalClose) {
+      intentionalClose = false;
+      return;
+    }
     if (ev.code === 4401) {
+      showReconnectButton(false);
       statusEl.textContent = "未登录或会话失效，请重新登录";
       showAuth();
       return;
     }
-    statusEl.textContent = "连接已断开";
+    if (ev.code === 4001 || replacedByOther) {
+      replacedByOther = true;
+      statusEl.textContent = "账号在其它窗口登录，当前连接已断开";
+      showReconnectButton(true);
+      return;
+    }
+    scheduleReconnect();
   };
 
   socket.onerror = () => {
-    statusEl.textContent = "连接失败";
+    if (joined) statusEl.textContent = "连接失败";
   };
+}
+
+window.addEventListener("online", () => {
+  if (me && !joined && !replacedByOther && !intentionalClose) reconnectNow();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && me && !joined && !replacedByOther) {
+    reconnectNow();
+  }
+});
+
+if (reconnectBtn) {
+  reconnectBtn.addEventListener("click", () => {
+    replacedByOther = false;
+    reconnectNow();
+  });
 }
 
 async function saveProfile() {
@@ -663,6 +942,9 @@ async function saveProfile() {
 }
 
 async function logout() {
+  intentionalClose = true;
+  clearReconnectTimers();
+  showReconnectButton(false);
   try {
     await apiJson("/api/logout", { method: "POST" });
   } catch {
@@ -671,6 +953,8 @@ async function logout() {
   if (socket) {
     socket.close();
     socket = null;
+  } else {
+    intentionalClose = false;
   }
   me = null;
   currentUserId = 0;
@@ -679,6 +963,16 @@ async function logout() {
   onlineUserIds = new Set();
   friends = [];
   groupSummaries = [];
+  pendingQueue = [];
+  inflightCids = new Set();
+  try {
+    localStorage.removeItem(QUEUE_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+  firstConnect = true;
+  replacedByOther = false;
+  reconnectAttempts = 0;
   friendListEl.innerHTML = "";
   groupListEl.innerHTML = "";
   messagesEl.innerHTML = "";
@@ -687,36 +981,30 @@ async function logout() {
   showAuth();
 }
 
+function currentSendTarget(payload) {
+  if (view.kind === "dm") return { type: "chat_dm", payload: { to: view.peer, ...payload } };
+  if (view.kind === "group") return { type: "chat_group", payload: { group_id: view.id, ...payload } };
+  return { type: "chat_public", payload };
+}
+
 function sendMessage() {
   const text = messageInput.value.trim();
-  if (!text || !socket || socket.readyState !== WebSocket.OPEN) return;
-
-  if (view.kind === "public") {
-    socket.send(JSON.stringify({ type: "chat_public", message: text }));
-  } else if (view.kind === "dm") {
-    socket.send(JSON.stringify({ type: "chat_dm", to: view.peer, message: text }));
-  } else if (view.kind === "group") {
-    socket.send(JSON.stringify({ type: "chat_group", group_id: view.id, message: text }));
-  }
+  if (!text) return;
+  const { type, payload } = currentSendTarget({ message: text });
+  enqueueOutgoing(type, payload);
   messageInput.value = "";
 }
 
 function sendWithAttachment(attachment) {
-  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  if (!me) return;
   const caption = messageInput.value.trim().slice(0, 2000);
-  const payload = { message: caption, attachment };
-  if (view.kind === "public") {
-    socket.send(JSON.stringify({ type: "chat_public", ...payload }));
-  } else if (view.kind === "dm") {
-    socket.send(JSON.stringify({ type: "chat_dm", to: view.peer, ...payload }));
-  } else if (view.kind === "group") {
-    socket.send(JSON.stringify({ type: "chat_group", group_id: view.id, ...payload }));
-  }
+  const { type, payload } = currentSendTarget({ message: caption, attachment });
+  enqueueOutgoing(type, payload);
   messageInput.value = "";
 }
 
 function handleAttachmentFile(file) {
-  if (!file || !socket || socket.readyState !== WebSocket.OPEN) return;
+  if (!file || !me) return;
   if (file.size > MAX_SEND_FILE) {
     statusEl.textContent = "文件不能超过 2MB";
     return;
@@ -737,7 +1025,9 @@ function handleAttachmentFile(file) {
       if (comma > 0) data = result.slice(comma + 1).replace(/\s/g, "");
     }
     sendWithAttachment({ mime, name: file.name, data });
-    statusEl.textContent = `已连接：${me.display_name} · 全站 ${onlineCount} 人在线`;
+    if (joined && me) {
+      statusEl.textContent = `已连接：${me.display_name} · 全站 ${onlineCount} 人在线`;
+    }
   };
   reader.onerror = () => {
     statusEl.textContent = "读取文件失败";
@@ -789,6 +1079,36 @@ tabRegister.addEventListener("click", () => {
   regError.hidden = true;
 });
 
+function enterAppAfterAuth(user) {
+  me = user;
+  currentUserId = user.id;
+  currentUser = user.display_name;
+  firstConnect = true;
+  replacedByOther = false;
+  reconnectAttempts = 0;
+  clearReconnectTimers();
+  showApp();
+  renderProfile();
+  connectWs();
+}
+
+guestForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  guestError.hidden = true;
+  const display_name = guestDisplayInput.value.trim();
+  try {
+    const { user } = await apiJson("/api/guest", {
+      method: "POST",
+      body: JSON.stringify({ display_name }),
+    });
+    guestDisplayInput.value = "";
+    enterAppAfterAuth(user);
+  } catch (err) {
+    guestError.textContent = err.message || "进入失败";
+    guestError.hidden = false;
+  }
+});
+
 formLogin.addEventListener("submit", async (e) => {
   e.preventDefault();
   loginError.hidden = true;
@@ -799,12 +1119,7 @@ formLogin.addEventListener("submit", async (e) => {
       method: "POST",
       body: JSON.stringify({ qid, password }),
     });
-    me = user;
-    currentUserId = user.id;
-    currentUser = user.display_name;
-    showApp();
-    renderProfile();
-    connectWs();
+    enterAppAfterAuth(user);
   } catch (err) {
     loginError.textContent = err.message || "登录失败";
     loginError.hidden = false;
@@ -822,12 +1137,7 @@ formRegister.addEventListener("submit", async (e) => {
       method: "POST",
       body: JSON.stringify({ qid, password, display_name }),
     });
-    me = user;
-    currentUserId = user.id;
-    currentUser = user.display_name;
-    showApp();
-    renderProfile();
-    connectWs();
+    enterAppAfterAuth(user);
   } catch (err) {
     regError.textContent = err.message || "注册失败";
     regError.hidden = false;
@@ -892,6 +1202,75 @@ groupNameInput.addEventListener("keydown", (e) => {
 meDisplayName.addEventListener("keydown", (e) => {
   if (e.key === "Enter") saveProfile();
 });
+
+function closeJoinModal() {
+  joinModal.classList.add("hidden");
+}
+
+async function openJoinModal() {
+  joinModal.classList.remove("hidden");
+  joinHintEl.textContent = "";
+  joinQrEl.innerHTML = "";
+  joinUrlsEl.innerHTML = "";
+  let info;
+  try {
+    info = await apiJson("/api/join-info");
+  } catch {
+    joinHintEl.textContent = "获取加入地址失败，请确认服务器仍在运行";
+    return;
+  }
+  const urls = Array.isArray(info.urls) ? info.urls : [];
+  const qrMap = info.qr || {};
+  const entries = urls.map((u) => ({ url: u, label: u }));
+  if (info.mdns_url) {
+    entries.push({ url: info.mdns_url, label: `${info.mdns_url}（局域网域名）` });
+  }
+  if (!entries.length) {
+    joinHintEl.textContent = "未检测到可用的局域网地址";
+    return;
+  }
+  if (!info.qr_available) {
+    joinHintEl.textContent =
+      "服务器未安装 qrcode 库，无法显示二维码，请直接输入下面地址（pip install qrcode 后重启即可显示二维码）";
+  }
+  const renderQr = (url) => {
+    joinQrEl.innerHTML = "";
+    const svg = qrMap[url];
+    if (svg) {
+      joinQrEl.innerHTML = svg;
+    } else {
+      joinQrEl.textContent = "（该地址暂无二维码）";
+    }
+  };
+  entries.forEach((ent, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "join-url-item";
+    btn.textContent = ent.label;
+    btn.addEventListener("click", () => {
+      joinUrlsEl.querySelectorAll(".join-url-item").forEach((b) => b.classList.remove("is-active"));
+      btn.classList.add("is-active");
+      renderQr(ent.url);
+    });
+    joinUrlsEl.appendChild(btn);
+    if (idx === 0) {
+      btn.classList.add("is-active");
+      renderQr(ent.url);
+    }
+  });
+}
+
+if (authJoinBtn) authJoinBtn.addEventListener("click", openJoinModal);
+if (appJoinBtn) appJoinBtn.addEventListener("click", openJoinModal);
+if (joinModalClose) joinModalClose.addEventListener("click", closeJoinModal);
+if (joinModal) {
+  joinModal.addEventListener("click", (e) => {
+    if (e.target === joinModal) closeJoinModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !joinModal.classList.contains("hidden")) closeJoinModal();
+  });
+}
 
 async function boot() {
   try {
