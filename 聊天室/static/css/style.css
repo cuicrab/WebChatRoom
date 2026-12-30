@@ -975,6 +975,10 @@ html[data-theme="dark"] .msg-attach-file {
   display: none !important;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 /* ——— Auth ——— */
 .screen-auth {
   height: 100dvh;

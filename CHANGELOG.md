@@ -32,6 +32,12 @@
 
 - 修复在最新版 Starlette（1.x）下首页 `TemplateResponse` 调用方式不兼容导致 500 的问题，改为 `TemplateResponse(request, "index.html")` 写法。
 - 私聊发送给不存在/非好友/自己的对象时统一返回带 `cid` 的错误响应，避免客户端待发消息卡在发送中。
+- 修复公共频道、私聊等非群聊界面下「拉好友进群」栏仍然显示的问题（`.group-invite` 的 `display` 样式覆盖了 `hidden` 属性，新增全局 `[hidden]` 规则）。
+
+### 文档
+
+- 重写根目录 `README.md` 并新增英文版 `README_EN.md`，包含创作背景、功能截图、技术构成、部署与使用指南、API/WebSocket 协议摘要与常见问题。
+- 新增 `docs/screenshots/` 界面截图。
 
 ### 兼容性说明
 
