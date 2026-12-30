@@ -8,19 +8,25 @@ import os
 import re
 import socket
 import sys
+import threading
 import time
+import webbrowser
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 import db
 from db import MAX_DISPLAY_NAME
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 import uvicorn
+
+# 打包为独立可执行文件（PyInstaller）时资源在临时解包目录，源码运行时在项目目录
+RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 
 MAX_MSG_LEN = 2000
 MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024
@@ -224,13 +230,20 @@ def _stop_mdns() -> None:
 
 
 def _print_startup_banner(port: int, urls: List[str]) -> None:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
     lines = ["", "=" * 56, "局域网聊天室已启动，身边的人连同一 Wi-Fi 后访问："]
     for u in urls:
         lines.append(f"  {u}")
     lines.append(f"  本机访问：http://127.0.0.1:{port}")
     lines.append("  网页内也有「扫码加入」二维码，可直接让手机扫码打开")
     lines.append("=" * 56)
-    print("\n".join(lines))
+    try:
+        print("\n".join(lines))
+    except Exception:
+        pass
     primary = urls[0] if urls else f"http://127.0.0.1:{port}"
     try:
         import qrcode
@@ -253,6 +266,8 @@ async def lifespan(_app: FastAPI):
     if _mdns_url:
         urls.append(_mdns_url)
     _print_startup_banner(port, urls)
+    if getattr(sys, "frozen", False) and not os.environ.get("NO_BROWSER"):
+        threading.Timer(1.0, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
     try:
         yield
     finally:
@@ -263,8 +278,8 @@ app = FastAPI(title="LAN Chat Room", lifespan=lifespan)
 
 db.init_db()
 
-app.mount("/static", StaticFiles(directory="static"), name="static")
-templates = Jinja2Templates(directory="templates")
+app.mount("/static", StaticFiles(directory=str(RESOURCE_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(RESOURCE_DIR / "templates"))
 
 SESSION_COOKIE = "lan_session"
 SESSION_DAYS = 14
@@ -1232,5 +1247,17 @@ async def websocket_endpoint(websocket: WebSocket):
         await manager.disconnect(websocket)
 
 
+@app.get("/sw.js", include_in_schema=False)
+async def service_worker():
+    sw = RESOURCE_DIR / "static" / "sw.js"
+    if not sw.exists():
+        raise HTTPException(status_code=404)
+    return FileResponse(
+        str(sw),
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+    )
+
+
 if __name__ == "__main__":
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=False)
+    uvicorn.run(app, host="0.0.0.0", port=_guess_port(), reload=False)

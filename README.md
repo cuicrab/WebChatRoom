@@ -4,6 +4,8 @@
 
 一个基于 Web 与 Python 的**局域网网页聊天室**：身边的人都连在同一个 Wi‑Fi（或同一个局域网）时，无需安装 App、无需外网，打开浏览器就能互相聊天。支持公共频道、好友私聊、群聊，聊天记录保存在本机 SQLite 数据库中；并提供**免注册一键进入**、**扫码加入**、**断线自动重连**与**离线消息补发**，为断网、灾害等应急场景下的身边互通而设计。
 
+> **快速下载**：在 [Releases](https://github.com/cuicrab/WebChatRoom/releases) 页面下载对应系统的独立可执行文件（Windows / Linux / macOS），解压即可运行，无需安装 Python；Android / iOS 用手机浏览器扫码访问并「添加到主屏幕」即可使用。
+
 ![登录页](docs/screenshots/01-login.jpg)
 
 ---
@@ -15,7 +17,8 @@
 - [功能特性](#功能特性)
 - [技术构成](#技术构成)
 - [项目结构](#项目结构)
-- [快速开始](#快速开始)
+- [下载安装（发布版）](#下载安装发布版)
+- [从源码运行](#从源码运行)
 - [使用指南](#使用指南)
 - [应急使用建议](#应急使用建议)
 - [API 与 WebSocket 协议](#api-与-websocket-协议)
@@ -121,6 +124,7 @@
 - 单页应用，原生 JavaScript 实现，无构建步骤、无外部 CDN 依赖。
 - 「清新 / 黑夜」双主题，偏好保存在 `localStorage`。
 - 响应式布局，手机、平板、桌面浏览器均可使用。
+- 支持 **PWA**：Android Chrome / iOS Safari 可「添加到主屏幕」，像 App 一样从桌面图标打开；Service Worker 缓存页面外壳，断网时仍能打开界面。
 
 ---
 
@@ -175,22 +179,58 @@ WebChatRoom/
 ├─ README_EN.md                 # English README
 ├─ CHANGELOG.md                 # 更新日志
 ├─ .gitignore
+├─ .github/
+│  └─ workflows/release.yml     # 打 tag 自动构建各平台可执行文件并发布 Release
 ├─ docs/
 │  └─ screenshots/              # README 使用的界面截图
 └─ 聊天室/
    ├─ main.py                   # FastAPI 应用：REST、WebSocket、二维码、mDNS
    ├─ db.py                     # SQLite 建表与数据访问
    ├─ requirements.txt
+   ├─ WebChatRoom.spec          # PyInstaller 打包配置
    ├─ data/chat.db              # 数据库文件（首次运行自动创建，已加入 .gitignore）
    ├─ templates/index.html      # 单页前端模板
    └─ static/
       ├─ css/style.css          # 样式与双主题
-      └─ js/app.js              # 前端逻辑：聊天、重连、离线队列等
+      ├─ js/app.js              # 前端逻辑：聊天、重连、离线队列等
+      ├─ manifest.webmanifest   # PWA 清单
+      ├─ sw.js                  # Service Worker（页面外壳缓存）
+      └─ icons/                 # PWA / 主屏幕图标
 ```
 
 ---
 
-## 快速开始
+## 下载安装（发布版）
+
+不想安装 Python 环境时，直接到 GitHub [Releases](https://github.com/cuicrab/WebChatRoom/releases) 页面下载对应系统的压缩包：
+
+| 系统 | 发布文件 | 运行方式 |
+|---|---|---|
+| Windows（x64） | `WebChatRoom-windows-x64.zip` | 解压后双击 `WebChatRoom.exe` |
+| Linux（x64） | `WebChatRoom-linux-x64.tar.gz` | 解压后执行 `chmod +x WebChatRoom && ./WebChatRoom` |
+| macOS（Intel） | `WebChatRoom-macos-x64.tar.gz` | 解压后终端执行 `./WebChatRoom` |
+| macOS（Apple Silicon） | `WebChatRoom-macos-arm64.tar.gz` | 解压后终端执行 `./WebChatRoom` |
+
+发布版是**单文件可执行程序**，已内置 Python 运行时与全部依赖：
+
+- 运行后会在终端打印局域网地址和二维码，并**自动打开默认浏览器**访问本机页面（设置环境变量 `NO_BROWSER=1` 可关闭自动打开）。
+- 数据库保存在可执行文件同目录的 `data/chat.db`，复制该文件即可备份或迁移到另一台机器继续使用。
+- 程序监听 `0.0.0.0:8000`，局域网内其它设备连接同一 Wi‑Fi 后扫码或输入打印出的地址即可加入。
+- Windows 首次运行如出现「Windows 已保护你的电脑」（SmartScreen），点击「更多信息」→「仍要运行」。
+- macOS 首次运行如提示无法验证开发者：右键点击 `WebChatRoom` 选择「打开」，或在终端执行 `xattr -d com.apple.quarantine WebChatRoom`（如提示无权限再加 `chmod +x WebChatRoom`）。
+- 部分 Linux 发行版上如遇权限不足，先执行 `chmod +x WebChatRoom`；GLIBC 版本过旧（如 CentOS 7）时建议改用下方「从源码运行」。
+
+### 手机使用（Android / iOS）
+
+聊天室客户端是一个网页，**手机端无需安装安装包**：
+
+1. 让手机与主机连接同一个 Wi‑Fi，用相机或浏览器扫描主机上的二维码（或手动输入 `http://<主机IP>:8000` / `http://chat.local:8000`）。
+2. 打开页面后可直接「免注册，直接进入」开始聊天。
+3. 想让它像 App 一样常驻桌面：**Android Chrome** 点击右上角菜单 →「添加到主屏幕 / 安装应用」；**iOS Safari** 点击底部「分享」→「添加到主屏幕」。之后从桌面图标即可独立窗口打开。
+
+---
+
+## 从源码运行
 
 ### 环境要求
 
@@ -343,6 +383,11 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 **6. 数据存在哪里？如何清空？**
 
 - 数据保存在 `聊天室/data/chat.db`。复制该文件即可备份；删除该文件后重启服务即清空全部本地数据（会重新创建一个空数据库）。
+
+**7. 下载的发布版可执行文件打不开 / 提示有风险？**
+
+- 发布版可执行文件没有商业代码签名，系统和浏览器可能给出安全提示：Windows 在 SmartScreen 提示中点「更多信息」→「仍要运行」；macOS 右键 `WebChatRoom` 选择「打开」，或执行 `xattr -d com.apple.quarantine WebChatRoom`；Linux 先执行 `chmod +x WebChatRoom`。也可以直接使用「从源码运行」方式启动。
+- 若是在国内下载 GitHub Release 附件较慢，可尝试在网络较好的环境下载，或使用 GitHub 镜像/代理服务。
 
 ---
 

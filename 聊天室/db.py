@@ -5,12 +5,23 @@ from __future__ import annotations
 import hashlib
 import secrets
 import sqlite3
+import sys
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-DB_PATH = Path(__file__).resolve().parent / "data" / "chat.db"
+
+def _default_db_path() -> Path:
+    # 打包为独立可执行文件时，数据库放在可执行文件同目录，方便备份与迁移
+    if getattr(sys, "frozen", False):
+        base = Path(sys.executable).resolve().parent
+    else:
+        base = Path(__file__).resolve().parent
+    return base / "data" / "chat.db"
+
+
+DB_PATH = _default_db_path()
 
 MAX_DISPLAY_NAME = 20
 MAX_QID_LEN = 16

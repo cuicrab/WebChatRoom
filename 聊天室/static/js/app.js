@@ -1286,5 +1286,13 @@ async function boot() {
   }
 }
 
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      /* 不支持或被拒绝时不影响正常使用 */
+    });
+  });
+}
+
 initThemeControls();
 boot();
