@@ -223,7 +223,8 @@ The chat client is a web page, so **phones do not need an installer**:
 
 1. Connect the phone to the same Wi‑Fi as the host, then scan the QR code on the host screen (or enter `http://<host-IP>:8000` / `http://chat.local:8000`).
 2. On the page, tap the guest entry to start chatting right away.
-3. To keep it on your home screen like an app: in **Android Chrome** open the menu → "Add to Home screen / Install app"; in **iOS Safari** tap "Share" → "Add to Home Screen". It then opens in its own window from the icon.
+3. On phones the UI uses a two‑page layout: you first see a full‑screen list page (profile, public channel, friends, groups). Tap the public channel, a friend, or a group to open the full‑screen chat page; tap "‹ 返回" (back) at the top left to return to the list.
+4. To keep it on your home screen like an app: in **Android Chrome** open the menu → "Add to Home screen / Install app"; in **iOS Safari** tap "Share" → "Add to Home Screen". It then opens in its own window from the icon.
 
 ---
 

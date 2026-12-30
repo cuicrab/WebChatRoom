@@ -483,6 +483,33 @@ html[data-theme="dark"] .main-header {
   gap: 12px;
 }
 
+.main-header-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.btn-mobile-back {
+  display: none;
+  flex-shrink: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-input);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-3d-sm);
+  transition: background 0.15s;
+}
+
+.btn-mobile-back:hover {
+  background: var(--surface-hover);
+}
+
 .main-title {
   margin: 0;
   font-size: clamp(17px, 3.5vw, 19px);
@@ -933,22 +960,38 @@ html[data-theme="dark"] .msg-attach-file {
 @media (max-width: 840px) {
   .app {
     grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     max-width: none;
+  }
+
+  /* 手机端两页式布局：列表页（侧栏）与聊天页（聊天区）二选一，各自占满整屏 */
+  .app:not(.is-chat-open) .main {
+    display: none;
+  }
+
+  .app.is-chat-open .nav {
+    display: none;
   }
 
   .nav {
     border-right: none;
-    border-bottom: 1px solid var(--border);
-    max-height: min(48vh, 360px);
-    flex-shrink: 0;
+    border-bottom: none;
+    max-height: none;
+    height: 100%;
     padding-left: max(14px, env(safe-area-inset-left));
     padding-right: max(14px, env(safe-area-inset-right));
+    padding-bottom: calc(14px + var(--safe-bottom));
   }
 
   .main {
     min-height: 0;
+    height: 100%;
     border-radius: 0;
+  }
+
+  .btn-mobile-back {
+    display: inline-flex;
+    align-items: center;
   }
 
   .messages {
@@ -962,6 +1005,7 @@ html[data-theme="dark"] .msg-attach-file {
   }
 
   .main-header {
+    padding-top: calc(14px + var(--safe-top));
     padding-left: max(14px, env(safe-area-inset-left));
     padding-right: max(14px, env(safe-area-inset-right));
   }

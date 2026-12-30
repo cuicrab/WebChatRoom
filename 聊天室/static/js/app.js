@@ -38,6 +38,7 @@ const inviteBtn = document.getElementById("invite-btn");
 const leaveGroupBtn = document.getElementById("leave-group-btn");
 const attachmentInput = document.getElementById("attachment-input");
 const navPublicHint = document.getElementById("nav-public-hint");
+const mobileBackBtn = document.getElementById("mobile-back-btn");
 const guestForm = document.getElementById("form-guest");
 const guestDisplayInput = document.getElementById("guest-display");
 const guestError = document.getElementById("guest-error");
@@ -173,6 +174,11 @@ function showAuth() {
 function showApp() {
   screenAuth.classList.add("hidden");
   screenApp.classList.remove("hidden");
+}
+
+/** 手机端两页式布局：false=列表页（侧栏全屏），true=聊天页（聊天区全屏） */
+function setMobileChatOpen(open) {
+  screenApp.classList.toggle("is-chat-open", !!open);
 }
 
 function renderProfile() {
@@ -606,6 +612,7 @@ function requestHistoryForCurrent() {
 
 function setView(next) {
   view = next;
+  setMobileChatOpen(true);
   updateNavActive();
   updateHeader();
   messagesEl.innerHTML = "";
@@ -913,6 +920,10 @@ if (reconnectBtn) {
   });
 }
 
+if (mobileBackBtn) {
+  mobileBackBtn.addEventListener("click", () => setMobileChatOpen(false));
+}
+
 async function saveProfile() {
   profileHint.textContent = "";
   const display_name = meDisplayName.value.trim();
@@ -978,6 +989,7 @@ async function logout() {
   messagesEl.innerHTML = "";
   view = { kind: "public" };
   updatePublicNavHint();
+  setMobileChatOpen(false);
   showAuth();
 }
 
@@ -1087,6 +1099,7 @@ function enterAppAfterAuth(user) {
   replacedByOther = false;
   reconnectAttempts = 0;
   clearReconnectTimers();
+  setMobileChatOpen(false);
   showApp();
   renderProfile();
   connectWs();
@@ -1278,6 +1291,7 @@ async function boot() {
     me = user;
     currentUserId = user.id;
     currentUser = user.display_name;
+    setMobileChatOpen(false);
     showApp();
     renderProfile();
     connectWs();

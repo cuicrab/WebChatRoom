@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import secrets
 import sqlite3
 import sys
@@ -13,6 +14,9 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 
 def _default_db_path() -> Path:
+    env_db = os.environ.get("CHATROOM_DB_PATH", "").strip()
+    if env_db:
+        return Path(env_db).expanduser().resolve()
     # 打包为独立可执行文件时，数据库放在可执行文件同目录，方便备份与迁移
     if getattr(sys, "frozen", False):
         base = Path(sys.executable).resolve().parent
