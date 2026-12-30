@@ -4,7 +4,7 @@
 
 一个基于 Web 与 Python 的**局域网网页聊天室**：身边的人都连在同一个 Wi‑Fi（或同一个局域网）时，无需安装 App、无需外网，打开浏览器就能互相聊天。支持公共频道、好友私聊、群聊，聊天记录保存在本机 SQLite 数据库中；并提供**免注册一键进入**、**扫码加入**、**断线自动重连**与**离线消息补发**，为断网、灾害等应急场景下的身边互通而设计。
 
-> **快速下载**：在 [Releases](https://github.com/cuicrab/WebChatRoom/releases) 页面下载对应系统的独立可执行文件（Windows / Linux / macOS），解压即可运行，无需安装 Python；Android / iOS 用手机浏览器扫码访问并「添加到主屏幕」即可使用。
+> **快速上手**：在主机上按「从源码运行」启动，或用 PyInstaller 自行打包为单文件可执行程序；手机端无需安装，用浏览器扫码访问并「添加到主屏幕」就能像 App 一样使用。
 
 ![登录页](docs/screenshots/01-login.jpg)
 
@@ -17,7 +17,7 @@
 - [功能特性](#功能特性)
 - [技术构成](#技术构成)
 - [项目结构](#项目结构)
-- [下载安装（发布版）](#下载安装发布版)
+- [自行打包（可选）](#自行打包可选)
 - [从源码运行](#从源码运行)
 - [使用指南](#使用指南)
 - [应急使用建议](#应急使用建议)
@@ -179,8 +179,6 @@ WebChatRoom/
 ├─ README_EN.md                 # English README
 ├─ CHANGELOG.md                 # 更新日志
 ├─ .gitignore
-├─ .github/
-│  └─ workflows/release.yml     # 打 tag 自动构建各平台可执行文件并发布 Release
 ├─ docs/
 │  └─ screenshots/              # README 使用的界面截图
 └─ 聊天室/
@@ -200,25 +198,24 @@ WebChatRoom/
 
 ---
 
-## 下载安装（发布版）
+## 自行打包（可选）
 
-不想安装 Python 环境时，直接到 GitHub [Releases](https://github.com/cuicrab/WebChatRoom/releases) 页面下载对应系统的压缩包：
+如果目标机器不方便安装 Python，可以用 PyInstaller 在**对应系统上**自行打包为单文件可执行程序（Windows 上产出 `WebChatRoom.exe`，Linux / macOS 上产出 `WebChatRoom`；不支持跨系统交叉打包）：
 
-| 系统 | 发布文件 | 运行方式 |
-|---|---|---|
-| Windows（x64） | `WebChatRoom-windows-x64.zip` | 解压后双击 `WebChatRoom.exe` |
-| Linux（x64） | `WebChatRoom-linux-x64.tar.gz` | 解压后执行 `chmod +x WebChatRoom && ./WebChatRoom` |
-| macOS（Intel） | `WebChatRoom-macos-x64.tar.gz` | 解压后终端执行 `./WebChatRoom` |
-| macOS（Apple Silicon） | `WebChatRoom-macos-arm64.tar.gz` | 解压后终端执行 `./WebChatRoom` |
+```bash
+cd 聊天室
+pip install -r requirements.txt pyinstaller
+pyinstaller WebChatRoom.spec --noconfirm --clean
+```
 
-发布版是**单文件可执行程序**，已内置 Python 运行时与全部依赖：
+产物位于 `聊天室/dist/`，已内置 Python 运行时与全部依赖：
 
 - 运行后会在终端打印局域网地址和二维码，并**自动打开默认浏览器**访问本机页面（设置环境变量 `NO_BROWSER=1` 可关闭自动打开）。
 - 数据库保存在可执行文件同目录的 `data/chat.db`，复制该文件即可备份或迁移到另一台机器继续使用。
 - 程序监听 `0.0.0.0:8000`，局域网内其它设备连接同一 Wi‑Fi 后扫码或输入打印出的地址即可加入。
 - Windows 首次运行如出现「Windows 已保护你的电脑」（SmartScreen），点击「更多信息」→「仍要运行」。
 - macOS 首次运行如提示无法验证开发者：右键点击 `WebChatRoom` 选择「打开」，或在终端执行 `xattr -d com.apple.quarantine WebChatRoom`（如提示无权限再加 `chmod +x WebChatRoom`）。
-- 部分 Linux 发行版上如遇权限不足，先执行 `chmod +x WebChatRoom`；GLIBC 版本过旧（如 CentOS 7）时建议改用下方「从源码运行」。
+- 部分 Linux 发行版上如遇权限不足，先执行 `chmod +x WebChatRoom`；GLIBC 版本过旧（如 CentOS 7）时建议改用「从源码运行」。
 
 ### 手机使用（Android / iOS）
 
@@ -384,10 +381,9 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 
 - 数据保存在 `聊天室/data/chat.db`。复制该文件即可备份；删除该文件后重启服务即清空全部本地数据（会重新创建一个空数据库）。
 
-**7. 下载的发布版可执行文件打不开 / 提示有风险？**
+**7. 自行打包的可执行文件打不开 / 提示有风险？**
 
-- 发布版可执行文件没有商业代码签名，系统和浏览器可能给出安全提示：Windows 在 SmartScreen 提示中点「更多信息」→「仍要运行」；macOS 右键 `WebChatRoom` 选择「打开」，或执行 `xattr -d com.apple.quarantine WebChatRoom`；Linux 先执行 `chmod +x WebChatRoom`。也可以直接使用「从源码运行」方式启动。
-- 若是在国内下载 GitHub Release 附件较慢，可尝试在网络较好的环境下载，或使用 GitHub 镜像/代理服务。
+- 打包出的可执行文件没有商业代码签名，系统和浏览器可能给出安全提示：Windows 在 SmartScreen 提示中点「更多信息」→「仍要运行」；macOS 右键 `WebChatRoom` 选择「打开」，或执行 `xattr -d com.apple.quarantine WebChatRoom`；Linux 先执行 `chmod +x WebChatRoom`。也可以直接使用「从源码运行」方式启动。
 
 ---
 

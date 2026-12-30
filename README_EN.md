@@ -4,7 +4,7 @@
 
 A **LAN web chat room** built with Web technologies and Python: when the people around you are on the same Wi‑Fi (or the same local network), they can chat with each other simply by opening a browser — no app to install and no internet required. It supports a public channel, friend private chats, and group chats, with all chat history stored in a local SQLite database. Features such as **one‑tap guest entry without registration**, **join by QR code**, **automatic reconnection**, and **offline message queueing with auto‑resend** are designed for emergency situations where the internet is down.
 
-> **Quick download**: grab the standalone executable for your OS (Windows / Linux / macOS) from the [Releases](https://github.com/cuicrab/WebChatRoom/releases) page — unzip and run, no Python required. On Android / iOS, just scan the QR code with the phone browser and choose "Add to Home Screen".
+> **Get started quickly**: start the server on the host with "Run from Source", or build a single‑file executable yourself with PyInstaller. Phones need no install — scan the QR code with the phone browser and choose "Add to Home Screen" to use it like an app.
 
 ![Login page](docs/screenshots/01-login.jpg)
 
@@ -17,7 +17,7 @@ A **LAN web chat room** built with Web technologies and Python: when the people 
 - [Features](#features)
 - [Technology Stack](#technology-stack)
 - [Project Structure](#project-structure)
-- [Download and Install (Release Builds)](#download-and-install-release-builds)
+- [Build a Standalone Executable (Optional)](#build-a-standalone-executable-optional)
 - [Run from Source](#run-from-source)
 - [Usage Guide](#usage-guide)
 - [Tips for Emergency Use](#tips-for-emergency-use)
@@ -179,8 +179,6 @@ WebChatRoom/
 ├─ README_EN.md                 # English README (this file)
 ├─ CHANGELOG.md                 # Changelog (Chinese)
 ├─ .gitignore
-├─ .github/
-│  └─ workflows/release.yml     # Tag push → build executables for all platforms → GitHub Release
 ├─ docs/
 │  └─ screenshots/              # Screenshots used by the README files
 └─ 聊天室/                       # "Chat Room" — application directory
@@ -200,25 +198,24 @@ WebChatRoom/
 
 ---
 
-## Download and Install (Release Builds)
+## Build a Standalone Executable (Optional)
 
-If you do not want to install Python, download the archive for your OS from the GitHub [Releases](https://github.com/cuicrab/WebChatRoom/releases) page:
+If the target machine does not have Python installed, you can build a single‑file executable with PyInstaller **on the matching OS** (produces `WebChatRoom.exe` on Windows and `WebChatRoom` on Linux / macOS; cross‑compiling between operating systems is not supported):
 
-| OS | Release file | How to run |
-|---|---|---|
-| Windows (x64) | `WebChatRoom-windows-x64.zip` | Unzip and double‑click `WebChatRoom.exe` |
-| Linux (x64) | `WebChatRoom-linux-x64.tar.gz` | Unzip, then `chmod +x WebChatRoom && ./WebChatRoom` |
-| macOS (Intel) | `WebChatRoom-macos-x64.tar.gz` | Unzip, then run `./WebChatRoom` in Terminal |
-| macOS (Apple Silicon) | `WebChatRoom-macos-arm64.tar.gz` | Unzip, then run `./WebChatRoom` in Terminal |
+```bash
+cd 聊天室
+pip install -r requirements.txt pyinstaller
+pyinstaller WebChatRoom.spec --noconfirm --clean
+```
 
-The release build is a **single‑file executable** with the Python runtime and all dependencies bundled:
+The output is in `聊天室/dist/` and bundles the Python runtime and all dependencies:
 
 - On startup it prints the LAN addresses and a QR code in the terminal, and **opens the local page in your default browser** automatically (set `NO_BROWSER=1` to disable).
 - The database lives in `data/chat.db` next to the executable — copy that file to back it up or move it to another machine.
 - The program listens on `0.0.0.0:8000`; other devices on the same Wi‑Fi scan the QR code or open the printed address to join.
 - On Windows, if SmartScreen shows "Windows protected your PC" on first run, click "More info" → "Run anyway".
 - On macOS, if the system refuses to verify the developer: right‑click `WebChatRoom` and choose "Open", or run `xattr -d com.apple.quarantine WebChatRoom` (add `chmod +x WebChatRoom` if it is not executable).
-- On some Linux distributions, run `chmod +x WebChatRoom` first; if your glibc is very old (e.g. CentOS 7), use "Run from Source" below instead.
+- On some Linux distributions, run `chmod +x WebChatRoom` first; if your glibc is very old (e.g. CentOS 7), use "Run from Source" instead.
 
 ### Using It on Phones (Android / iOS)
 
@@ -384,10 +381,9 @@ Requires the login cookie. Client and server exchange JSON text messages:
 
 - Data lives in `聊天室/data/chat.db`. Copy the file to back up; delete it and restart the server to clear all local data (an empty database is recreated).
 
-**7. The downloaded release executable will not open, or the system warns about it?**
+**7. The self‑built executable will not open, or the system warns about it?**
 
-- Release executables are not commercially code‑signed, so the OS or browser may show a warning: on Windows click "More info" → "Run anyway" in the SmartScreen dialog; on macOS right‑click `WebChatRoom` → "Open", or run `xattr -d com.apple.quarantine WebChatRoom`; on Linux run `chmod +x WebChatRoom` first. Alternatively, use "Run from Source" above.
-- If GitHub Release downloads are slow from your network, try downloading from a better‑connected environment or a GitHub mirror/proxy.
+- Build output is not commercially code‑signed, so the OS or browser may show a warning: on Windows click "More info" → "Run anyway" in the SmartScreen dialog; on macOS right‑click `WebChatRoom` → "Open", or run `xattr -d com.apple.quarantine WebChatRoom`; on Linux run `chmod +x WebChatRoom` first. Alternatively, use "Run from Source" above.
 
 ---
 

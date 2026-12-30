@@ -94,8 +94,7 @@ WebSocket：`/ws`（需已登录，依赖 Cookie）。聊天消息可携带可�
 
 见仓库根目录的 [CHANGELOG.md](../CHANGELOG.md)。
 
-## 打包与发布
+## 打包（可选）
 
-- **单文件可执行程序**：安装 `pyinstaller` 后在 `聊天室` 目录执行 `pyinstaller WebChatRoom.spec`，产物在 `dist/`（Windows 为 `WebChatRoom.exe`）。打包版运行后在可执行文件同目录创建 `data/chat.db`，启动会自动打开默认浏览器（设置环境变量 `NO_BROWSER=1` 可关闭）。
+- **单文件可执行程序**：安装 `pyinstaller` 后在 `聊天室` 目录执行 `pyinstaller WebChatRoom.spec`，产物在 `dist/`（Windows 为 `WebChatRoom.exe`，需在对应系统上打包）。打包版运行后在可执行文件同目录创建 `data/chat.db`，启动会自动打开默认浏览器（设置环境变量 `NO_BROWSER=1` 可关闭）。
 - **手机 PWA**：`static/manifest.webmanifest`、`static/sw.js` 与 `static/icons/` 提供「添加到主屏幕」支持，Android Chrome / iOS Safari 可将页面安装为独立窗口应用。
-- **自动发布**：推送 `v*` 标签会触发 `.github/workflows/release.yml`，在 Windows / Linux / macOS（x64、arm64）上原生构建并把压缩包附加到 GitHub Release。

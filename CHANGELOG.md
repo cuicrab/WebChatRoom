@@ -4,17 +4,16 @@
 
 ## [0.3.0] - 2026-12-31
 
-发布打包版本：为桌面/服务器系统提供独立可执行文件，为 Android / iOS 提供 PWA 安装支持。
+为桌面/服务器系统提供可选的自打包支持，为 Android / iOS 提供 PWA 安装支持。
 
 ### 新增
 
 - **PWA 支持（Android / iOS）**：新增 `static/manifest.webmanifest`、`static/sw.js` 与应用图标（192/512/maskable/apple-touch-icon），页面加入 manifest 与 iOS 主屏幕元信息并注册 Service Worker。手机浏览器访问后可通过「添加到主屏幕」像 App 一样使用；Service Worker 会缓存页面外壳，网络不可用时仍能打开界面。
-- **独立可执行文件打包**：新增 PyInstaller 配置 `聊天室/WebChatRoom.spec`，可把服务端打包为单文件可执行程序（无需安装 Python 环境）。
+- **单文件可执行程序打包（可选）**：新增 PyInstaller 配置 `聊天室/WebChatRoom.spec`，可在对应系统上把服务端打包为单文件可执行程序（无需安装 Python 环境）。
   - Windows：`WebChatRoom.exe`
   - Linux：`WebChatRoom`
   - macOS：`WebChatRoom`（Intel x64 / Apple Silicon arm64）
   - 打包版运行后在可执行文件同目录自动创建 `data/chat.db`，方便备份与迁移；启动后自动用默认浏览器打开 `http://127.0.0.1:端口`（设置环境变量 `NO_BROWSER=1` 可关闭）。
-- **GitHub Actions 发布工作流**：新增 `.github/workflows/release.yml`，推送 `v*` 标签时自动在 Windows / Linux / macOS(x64、arm64) 四个平台原生构建并附加到 GitHub Release，同时上传构建产物 Artifact。
 
 ### 变更
 
@@ -25,7 +24,7 @@
 
 ### 文档
 
-- README 新增各平台发布版下载与运行说明、手机「添加到主屏幕」方法，以及 macOS / Windows 首次运行提示的处理方式。
+- README 新增自行打包与运行说明、手机「添加到主屏幕」方法，以及 macOS / Windows 首次运行提示的处理方式。
 
 ## [0.2.0] - 2026-12-31
 
