@@ -107,7 +107,7 @@ Two built‑in themes — "日间" (day) and "夜间" (night) — can be switche
 | Public channel | Visible to everyone; history stored in the database; the latest 200 messages are shown on join |
 | Friend private chat | Add friends by nickname or QID; messages only visible to both sides; private chat is restricted to friends |
 | Group chat | Create groups and invite friends; members can leave; ownership transfers automatically and empty groups are cleaned up |
-| Attachments | Images, PDF, TXT, Markdown, ZIP; max 2MB per file; sent and stored as base64 with the message |
+| Attachments | Images, PDF, TXT, Markdown, ZIP; non‑image files max 2MB. **Images over 2MB or wider than 2560px are compressed automatically** (WebP preferred, with stepwise quality/size reduction) before sending, and the status line shows before/after sizes |
 | Online presence | One WebSocket connection per account; a new connection replaces the old one (the old window does not auto‑reconnect, preventing windows from kicking each other in a loop) |
 | System notices | Join/leave and group invitations appear as system messages and are stored in the database |
 

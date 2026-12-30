@@ -58,6 +58,8 @@ const joinHintEl = document.getElementById("join-hint");
 const reconnectBtn = document.getElementById("reconnect-btn");
 
 const MAX_SEND_FILE = 2 * 1024 * 1024;
+const IMAGE_COMPRESS_TARGET = Math.floor(1.9 * 1024 * 1024); // 压缩后目标大小，留出余量低于服务端 2MB 上限
+const IMAGE_MAX_DIMENSION = 2560; // 最长边超过该值的图片也会自动缩小
 
 const THEME_STORAGE_KEY = "lan-chat-theme";
 const QUEUE_STORAGE_KEY = "lan-chat-pending-v1";
@@ -1061,36 +1063,273 @@ function sendWithAttachment(attachment) {
   messageInput.value = "";
 }
 
-function handleAttachmentFile(file) {
-  if (!file || !me) return;
-  if (file.size > MAX_SEND_FILE) {
-    statusEl.textContent = "文件不能超过 2MB";
-    return;
-  }
-  const reader = new FileReader();
-  reader.onload = () => {
-    const result = String(reader.result || "");
-    let mime = guessFileMime(file);
-    let data = result;
-    const b64Mark = ";base64,";
-    const bi = result.indexOf(b64Mark);
-    if (bi !== -1 && result.startsWith("data:")) {
-      const meta = result.slice(5, bi);
-      mime = meta.split(";")[0].trim() || mime;
-      data = result.slice(bi + b64Mark.length).replace(/\s/g, "");
-    } else if (result.startsWith("data:")) {
-      const comma = result.indexOf(",");
-      if (comma > 0) data = result.slice(comma + 1).replace(/\s/g, "");
+let flashStatusTimer = null;
+
+function flashStatus(text, ms = 5000) {
+  clearTimeout(flashStatusTimer);
+  statusEl.textContent = text;
+  flashStatusTimer = setTimeout(() => {
+    flashStatusTimer = null;
+    if (joined && me) {
+      statusEl.textContent = `已连接：${me.display_name} · 全站 ${onlineCount} 人在线`;
     }
-    sendWithAttachment({ mime, name: file.name, data });
+  }, ms);
+}
+
+function formatBytes(n) {
+  if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)}MB`;
+  if (n >= 1024) return `${Math.round(n / 1024)}KB`;
+  return `${n}B`;
+}
+
+function splitDataUrl(dataUrl, fallbackMime) {
+  const result = String(dataUrl || "");
+  const b64Mark = ";base64,";
+  const bi = result.indexOf(b64Mark);
+  if (bi !== -1 && result.startsWith("data:")) {
+    const meta = result.slice(5, bi);
+    return {
+      mime: meta.split(";")[0].trim() || fallbackMime,
+      data: result.slice(bi + b64Mark.length).replace(/\s/g, ""),
+    };
+  }
+  if (result.startsWith("data:")) {
+    const comma = result.indexOf(",");
+    if (comma > 0) return { mime: fallbackMime, data: result.slice(comma + 1).replace(/\s/g, "") };
+  }
+  return { mime: fallbackMime, data: result.replace(/\s/g, "") };
+}
+
+function readFileAsDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("读取文件失败"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+let webpEncodeSupported = null;
+
+function canEncodeWebp() {
+  if (webpEncodeSupported !== null) return webpEncodeSupported;
+  try {
+    const c = document.createElement("canvas");
+    c.width = c.height = 1;
+    webpEncodeSupported = c.toDataURL("image/webp").startsWith("data:image/webp");
+  } catch {
+    webpEncodeSupported = false;
+  }
+  return webpEncodeSupported;
+}
+
+/** GIF 动图（压缩会丢帧）与 SVG（矢量）不参与自动压缩 */
+function isCompressibleImage(file) {
+  const mime = String(guessFileMime(file) || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (!mime.startsWith("image/")) return false;
+  return mime !== "image/gif" && mime !== "image/svg+xml";
+}
+
+async function decodeImage(file) {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+      return { source: bmp, width: bmp.width, height: bmp.height, close: () => bmp.close && bmp.close() };
+    } catch {
+      /* 尝试默认参数或 <img> 解码 */
+    }
+    try {
+      const bmp = await createImageBitmap(file);
+      return { source: bmp, width: bmp.width, height: bmp.height, close: () => bmp.close && bmp.close() };
+    } catch {
+      /* fallthrough */
+    }
+  }
+  return await new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve({ source: img, width: img.naturalWidth, height: img.naturalHeight, close: () => {} });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("图片解码失败"));
+    };
+    img.src = url;
+  });
+}
+
+function canvasToBlob(canvas, mime, quality) {
+  return new Promise((resolve) => canvas.toBlob((b) => resolve(b), mime, quality));
+}
+
+/**
+ * 图片自动压缩算法：
+ * 1. 在每一档尺寸下，对质量做二分查找，找出「不超过 maxBytes 的最高质量」；
+ * 2. 若最低质量仍超出，按超出比例自适应缩小尺寸（最多 10 轮）后重试；
+ * 3. 优先输出 WebP（同画质体积约小 25%），浏览器不支持时输出 JPEG（透明区域填白）。
+ */
+async function compressImage(decoded, maxBytes, maxDimension) {
+  const { source, width: srcW, height: srcH } = decoded;
+  const outMime = canEncodeWebp() ? "image/webp" : "image/jpeg";
+  const qualities = [0.32, 0.42, 0.52, 0.62, 0.72, 0.8, 0.87, 0.92]; // 由低到高
+  let scale = Math.min(1, maxDimension / Math.max(srcW, srcH));
+  let best = null;
+  for (let round = 0; round < 10; round += 1) {
+    const w = Math.max(1, Math.round(srcW * scale));
+    const h = Math.max(1, Math.round(srcH * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("当前浏览器不支持图片压缩");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    if (outMime === "image/jpeg") {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.drawImage(source, 0, 0, w, h);
+
+    // 二分查找能放进 maxBytes 的最高质量
+    let lo = 0;
+    let hi = qualities.length - 1;
+    let fit = null;
+    let smallest = null;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const blob = await canvasToBlob(canvas, outMime, qualities[mid]);
+      if (!blob) {
+        hi = mid - 1;
+        continue;
+      }
+      const candidate = {
+        blob,
+        mime: blob.type && blob.type.startsWith("image/") ? blob.type : outMime,
+        width: w,
+        height: h,
+      };
+      if (!smallest || blob.size < smallest.blob.size) smallest = candidate;
+      if (blob.size <= maxBytes) {
+        fit = candidate;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    if (fit) {
+      if (!best || fit.blob.size < best.blob.size) best = fit;
+      return fit;
+    }
+    const floorSize = smallest ? smallest.blob.size : 0;
+    if (smallest && (!best || smallest.blob.size < best.blob.size)) best = smallest;
+    // 最低质量仍超出：按当前体积与目标的比值估计下一档尺寸
+    const ratio = floorSize > 0 ? Math.sqrt(maxBytes / floorSize) : 0.75;
+    scale *= Math.max(0.45, Math.min(0.85, ratio * 0.95));
+  }
+  if (best) return best;
+  throw new Error("图片压缩失败");
+}
+
+function nameForMime(name, mime) {
+  const base = String(name || "图片").replace(/\.[^./\\]+$/, "") || "图片";
+  if (mime === "image/webp") return `${base}.webp`;
+  if (mime === "image/jpeg") return `${base}.jpg`;
+  if (mime === "image/png") return `${base}.png`;
+  return base;
+}
+
+async function prepareImageAttachment(file) {
+  const srcMime = String(guessFileMime(file) || "image/jpeg")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  const decoded = await decodeImage(file);
+  try {
+    const overLimit = file.size > MAX_SEND_FILE;
+    const tooLargeDim = Math.max(decoded.width, decoded.height) > IMAGE_MAX_DIMENSION;
+    if (!overLimit && !tooLargeDim) {
+      const { mime, data } = splitDataUrl(await readFileAsDataUrl(file), srcMime);
+      return { attachment: { mime, name: file.name || "图片", data }, compressed: false };
+    }
+    const out = await compressImage(decoded, IMAGE_COMPRESS_TARGET, IMAGE_MAX_DIMENSION);
+    if (!overLimit && out.blob.size >= file.size) {
+      const { mime, data } = splitDataUrl(await readFileAsDataUrl(file), srcMime);
+      return { attachment: { mime, name: file.name || "图片", data }, compressed: false };
+    }
+    if (out.blob.size > MAX_SEND_FILE) {
+      throw new Error("图片压缩后仍超过 2MB，请裁剪后再试");
+    }
+    const { mime, data } = splitDataUrl(await readFileAsDataUrl(out.blob), out.mime);
+    return {
+      attachment: { mime, name: nameForMime(file.name, mime), data },
+      compressed: true,
+      originalSize: file.size,
+      size: out.blob.size,
+      width: out.width,
+      height: out.height,
+    };
+  } finally {
+    decoded.close();
+  }
+}
+
+async function handleAttachmentFile(file) {
+  if (!file || !me) return;
+  const restoreStatus = () => {
     if (joined && me) {
       statusEl.textContent = `已连接：${me.display_name} · 全站 ${onlineCount} 人在线`;
     }
   };
-  reader.onerror = () => {
+
+  if (isCompressibleImage(file)) {
+    statusEl.textContent = file.size > MAX_SEND_FILE ? "正在压缩图片…" : "正在处理图片…";
+    try {
+      const res = await prepareImageAttachment(file);
+      sendWithAttachment(res.attachment);
+      if (res.compressed) {
+        flashStatus(
+          `图片已自动压缩：${formatBytes(res.originalSize)} → ${formatBytes(res.size)}（${res.width}×${res.height}）`
+        );
+      } else {
+        restoreStatus();
+      }
+      return;
+    } catch (e) {
+      // 解码或压缩失败但原图未超限时，退回原图发送
+      if (file.size <= MAX_SEND_FILE) {
+        try {
+          const { mime, data } = splitDataUrl(await readFileAsDataUrl(file), guessFileMime(file));
+          sendWithAttachment({ mime, name: file.name, data });
+          restoreStatus();
+          return;
+        } catch {
+          /* fallthrough */
+        }
+      }
+      statusEl.textContent = e.message || "图片处理失败";
+      return;
+    }
+  }
+
+  if (file.size > MAX_SEND_FILE) {
+    const m = String(guessFileMime(file) || "").toLowerCase();
+    statusEl.textContent = m.startsWith("image/")
+      ? "该图片格式不支持自动压缩（如 GIF 动图），请控制在 2MB 以内"
+      : "非图片文件不能超过 2MB（图片会自动压缩）";
+    return;
+  }
+  try {
+    const { mime, data } = splitDataUrl(await readFileAsDataUrl(file), guessFileMime(file));
+    sendWithAttachment({ mime, name: file.name, data });
+    restoreStatus();
+  } catch {
     statusEl.textContent = "读取文件失败";
-  };
-  reader.readAsDataURL(file);
+  }
 }
 
 function addFriend() {
